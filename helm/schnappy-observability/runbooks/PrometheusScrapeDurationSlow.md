@@ -14,12 +14,11 @@ Slow scrapes lengthen the gap between data points → alerts and dashboards lag.
 
 ```bash
 # Find slowest jobs
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=topk(10,scrape_duration_seconds)' | python3 -m json.tool
+# (through the API server's service proxy - Prometheus's image has no shell tools)
+kubectl get --raw '/api/v1/namespaces/schnappy-infra/services/schnappy-prometheus:9090/proxy/api/v1/query?query=topk(10,scrape_duration_seconds)' | python3 -m json.tool
 
-# Hit the offender directly to see what it's serving
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- 'http://$INSTANCE/metrics' | wc -l
+# Hit the offender directly to see what it's serving (from Grafana's pod, which has wget)
+kubectl -n schnappy-infra exec deploy/schnappy-grafana -c grafana -- wget -qO- "http://$INSTANCE/metrics" | wc -l
 ```
 
 ## Common causes
