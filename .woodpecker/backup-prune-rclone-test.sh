@@ -12,6 +12,11 @@ for v in helm/schnappy-observability/values.yaml helm/schnappy-data/values.yaml;
   [ -n "${CI_STEP_IMAGE_CHECK:-}" ] && [ "$CI_STEP_IMAGE_CHECK" = "$chart" ] \
     || { echo "FAIL the step's image (${CI_STEP_IMAGE_CHECK:-unset}) is not $v's rcloneImage ($chart)"; exit 1; }
 done
+# the rclone that runs is the chart's release: CI_STEP_IMAGE_CHECK is a copy of the step's image, so the step's image
+# changed alone kept it green on another rclone (the wave-patches review, 2026-11-28)
+tag=${chart#*:}; tag=${tag%%@*}
+running=$(rclone version | head -1)
+[ "$running" = "rclone v$tag" ] || { echo "FAIL the rclone running ($running) is not the charts' rcloneImage's ($tag)"; exit 1; }
 script=$PWD/helm/schnappy-observability/files/backup-prune.sh
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
