@@ -71,6 +71,11 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.masiService.browser.existingSecret }}
                   key: TOKEN
+            # ...on every route (browserless 2.57+; its own static files alone exempt): with TOKEN alone a route its
+            # service leaves open answers without it - 2.62 enforced route policies, 2.63 made the strict ones opt-in
+            # (read at 2.64.4: server.ts authorizeRoute). Before 2.57 a variable it does not read
+            - name: STRICT_TOKEN_USE
+              value: "true"
             # The image bakes America/Los_Angeles; pages must see the operator's "today".
             - name: TZ
               value: "Europe/Tallinn"
