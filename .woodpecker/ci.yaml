@@ -233,6 +233,17 @@ steps:
               env: SONAR_HOST_URL
 
 services:
+  # alertmanager-check's mail sink: plain mailpit, STARTTLS on a certificate it makes at its start, the global SMTP
+  # block's login required (the chart's username, the check's password file) - its API read for what arrived
+  - name: mailpit
+    image: axllent/mailpit:latest
+    environment:
+      MP_SMTP_AUTH: "resend:ci-password"
+      MP_SMTP_TLS_CERT: sans:mailpit
+      MP_SMTP_TLS_KEY: sans:mailpit
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
   - name: postgres
     image: postgres:17-alpine
     environment:
