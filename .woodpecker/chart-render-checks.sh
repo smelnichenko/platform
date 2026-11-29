@@ -342,6 +342,7 @@ br=$(doc Deployment t-schnappy-masi-browser)
 echo "$br" | grep -q 'image: "ghcr.io/browserless/chromium:v[0-9][0-9.]*@sha256:[0-9a-f]\{64\}"$' || fail "masi-browser image is not pinned by its release tag and digest"
 echo "$br" | grep -q 'automountServiceAccountToken: false$' || fail "masi-browser mounts a service-account token"
 [ "$(envref "$br" TOKEN)" = "t-masi-browser TOKEN" ] || fail "masi-browser has no TOKEN (any rendered page could open a CDP session over loopback)"
+[ "$(envv "$br" STRICT_TOKEN_USE)" = '"true"' ] || fail "masi-browser does not require its TOKEN on every route (STRICT_TOKEN_USE)"
 [ "$(echo "$br" | grep -c 'secretKeyRef:')" = 1 ] || fail "masi-browser must reference exactly one secret key (its own token)"
 echo "$br" | grep -q 'envFrom\|secretName:\|secretRef:\|csi:' && fail "masi-browser must mount no secrets"
 for d in "$dep" "$br"; do
