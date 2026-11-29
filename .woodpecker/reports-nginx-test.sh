@@ -8,6 +8,14 @@ set -eu
 chart=$(sed -n '/^reports:/,/^[a-z]/s/^  image: *//p' helm/schnappy-observability/values.yaml)
 [ -n "${CI_STEP_IMAGE_CHECK:-}" ] && [ "$CI_STEP_IMAGE_CHECK" = "$chart" ] \
   || { echo "FAIL the step's image (${CI_STEP_IMAGE_CHECK:-unset}) is not the chart's reports nginx ($chart)"; exit 1; }
+# the nginx that runs is the chart's release line: CI_STEP_IMAGE_CHECK is a copy of the step's image, so the step's image
+# changed alone kept it green on another nginx (the wave-patches review, 2026-11-28) - the tag names a minor (1.27-alpine)
+line=${chart#*:}; line=${line%%@*}; line=${line%%-*}
+running=$(nginx -v 2>&1)
+case "$running" in
+  "nginx version: nginx/$line."*) ;;
+  *) echo "FAIL the nginx running ($running) is not the chart's reports nginx's ($line)"; exit 1 ;;
+esac
 conf=$PWD/.ci-out/reports-nginx.conf
 [ -s "$conf" ] || { echo "FAIL the rendered config is missing (reports-nginx-render.sh)"; exit 1; }
 nginx -t -c "$conf" 2>&1 || { echo "FAIL nginx refused the chart's reports config"; exit 1; }
