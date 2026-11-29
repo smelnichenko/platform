@@ -63,4 +63,37 @@ state() {  # the alert's state: active or suppressed
 for _ in $(seq 50); do [ "$(state alpha 3)" = suppressed ] && break; sleep 0.2; done
 [ "$(state beta 2)" = active ] || fail "one unit's page holds back another unit's veto notice ($(state beta 2))"
 [ "$(state alpha 3)" = suppressed ] || fail "a unit's page no longer holds back its own unit's warning ($(state alpha 3))"
-echo "alertmanager config: OK"
+# the binary that runs is the chart's release: alertmanager-render.sh holds the step's image to the chart's; this, the
+# version that image carries (a tag re-published over another release passes the first alone)
+chart_v=$(sed -n 's/^  image: prom\/alertmanager:v\([0-9][0-9.]*\)$/\1/p' helm/schnappy-observability/values.yaml)
+run_v=$(alertmanager --version 2>&1 | sed -n 's/^alertmanager, version \([0-9][0-9.]*\) .*/\1/p')
+[ -n "$chart_v" ] && [ "$run_v" = "$chart_v" ] || fail "the Alertmanager running is ${run_v:-unread}, not the chart's ${chart_v:-unread}"
+# the mail itself: the e-mail receivers set "to" alone - the global block's smarthost, sender, login and TLS are merged
+# into each (0.35 changed that merge). The rendered config as production gets it, but for where its global block points:
+# the CI's mail sink (the mailpit service - STARTTLS on a certificate of its own, made at its start, this login alone) and that
+# certificate taken unverified (a global smtp_tls_config, merged too); the login and required TLS left as they are. A
+# critical alert must arrive there through the e-mail route, from the global sender, to the alert address
+printf 'ci-password\n' > /tmp/smtp-password
+sed -e "s|^  smtp_smarthost: .*|  smtp_smarthost: 'mailpit:1025'|" -e "s|^  smtp_auth_password_file: .*|  smtp_auth_password_file: /tmp/smtp-password|" "$cfg" \
+  | awk '{ print } /^  smtp_require_tls: true$/ { print "  smtp_tls_config: { insecure_skip_verify: true }" }' > /tmp/am-mail.yml
+grep -q "^  smtp_smarthost: 'mailpit:1025'$" /tmp/am-mail.yml && grep -q '^  smtp_tls_config: ' /tmp/am-mail.yml \
+  && grep -q '^  smtp_auth_username: ' /tmp/am-mail.yml || fail "the mail check's config not made from the rendered one (its global block moved?)"
+alertmanager --config.file=/tmp/am-mail.yml --storage.path=/tmp/am-mail --cluster.listen-address= --web.listen-address=127.0.0.1:9094 \
+  > /tmp/am-mail.log 2>&1 &
+am_mail=$!
+trap 'kill $am $am_mail 2> /dev/null' EXIT
+for _ in $(seq 30); do wget -qO- http://127.0.0.1:9094/-/ready > /dev/null 2>&1 && break; sleep 1; done
+wget -qO- http://127.0.0.1:9094/-/ready > /dev/null 2>&1 || { cat /tmp/am-mail.log; fail "Alertmanager did not start on the mail check's config"; }
+printf '[{"labels":{"alertname":"CiMailCheck","severity":"critical","namespace":"ci"},"startsAt":"%s"}]' "$now" \
+  | wget -qO- --header 'Content-Type: application/json' --post-file=/dev/stdin http://127.0.0.1:9094/api/v2/alerts > /dev/null
+# the e-mail route's group_wait (30 s) first: the sink read for up to two minutes
+msgs=""
+for _ in $(seq 60); do
+  msgs=$(wget -qO- http://mailpit:8025/api/v1/messages 2> /dev/null || true)
+  case "$msgs" in *CiMailCheck*) break ;; esac
+  sleep 2
+done
+case "$msgs" in *CiMailCheck*) ;; *) tail -20 /tmp/am-mail.log; fail "no alert mail reached the sink through the global SMTP block" ;; esac
+echo "$msgs" | grep -q '"From":{"Name":"[^"]*","Address":"alerts@example.org"}' || fail "the alert mail is not from the global sender: $msgs"
+echo "$msgs" | grep -q '"To":\[{"Name":"[^"]*","Address":"ops@example.org"}' || fail "the alert mail is not to the alert address: $msgs"
+echo "alertmanager config: OK (a critical alert mailed through the global SMTP block)"
