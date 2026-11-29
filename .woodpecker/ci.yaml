@@ -190,7 +190,7 @@ steps:
   # missing secret or an SQL error). A stub psql cannot see that -c strings are
   # not variable-interpolated; this did.
   - name: init-users-script
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       HOME: /tmp  # no user 1000 in the image: a home it can write
       PGHOST: postgres
@@ -245,7 +245,7 @@ services:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
   - name: postgres
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_PASSWORD: test
     backend_options:
