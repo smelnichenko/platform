@@ -15,6 +15,11 @@ metadata:
   name: {{ include "schnappy.postgres.serviceName" $ }}-{{ .name }}
   labels:
     {{- include "schnappy.labels" $ | nindent 4 }}
+  annotations:
+    # after the init-users hook (wave 10), which creates its owner role: Argo CD 3.6 checks a Database's health, and in
+    # wave 0 it waited for an owner the hook - never run - would make ("role masi does not exist"): a cluster built from
+    # nothing never settled (the copy, 2026-11-29; a DR rebuild alike)
+    argocd.argoproj.io/sync-wave: "11"
 spec:
   cluster:
     name: {{ include "schnappy.postgres.serviceName" $ }}
