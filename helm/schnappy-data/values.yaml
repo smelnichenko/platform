@@ -52,7 +52,7 @@ postgres:
 # In both modes apps resolve `<release>-valkey.<ns>.svc` and use VALKEY_PASSWORD.
 valkey:
   enabled: true
-  image: valkey/valkey:9.1.4-alpine
+  image: valkey/valkey:9.2.1-alpine
   password: ""
   existingSecret: ""
   resources:
@@ -254,6 +254,6 @@ cnpg:
   # between modes.
   ephemeral: false
   ephemeralStorageSize: 100Mi
-  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c437b7c6c00aa7e66f5d6de1dd83602391fdebd4ff776ffb1ab7aaba5e7351ad
+  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
   # the cluster's image - each environment's values move it
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c437b7c6c00aa7e66f5d6de1dd83602391fdebd4ff776ffb1ab7aaba5e7351ad
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
