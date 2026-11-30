@@ -55,8 +55,9 @@ spec:
         - name: s3gw
           image: {{ .Values.s3gw.image }}
           imagePullPolicy: IfNotPresent
-          # object=file POSIX backend on the PVC; same gateway the Pi backup
-          # store runs. Driven entirely by env (no command/args).
+          # object=file POSIX backend on the PVC; the same gateway (versitygw) the
+          # Pi backup store runs, each at its own pinned version (this one:
+          # values s3gw.image). Driven entirely by env (no command/args).
           env:
             - name: ROOT_ACCESS_KEY
               valueFrom:
