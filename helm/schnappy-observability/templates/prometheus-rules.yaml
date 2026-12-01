@@ -677,14 +677,16 @@ spec:
     - name: ci-woodpecker
       rules:
         - alert: WoodpeckerBuildFailed
-          # A red MAIN only: a red pull request is feedback for its author, shown on the PR
+          # A red MAIN only: a red pull request or branch is feedback for its author, shown on its commit
           # (12 of them on masi in one day of review work, 2026-09-21, each an e-mail).
-          # woodpecker_pipeline_count cannot tell the two apart — a pull request's pipeline
-          # carries its TARGET branch, so every PR run is branch="main" (tried, 2026-09-21: it
-          # still mailed for a PR). The per-step counter names the WORKFLOW: in the app repos
-          # "cd" runs only on a push to main, and the nightly cron workflows "depcheck" and "pitest" only on main;
-          # platform, infra and ops push to main directly, so there "ci" is main too (their pull requests run "ci" as
-          # well and page - rare there). A service container that exits is not a failed step. A Woodpecker restart empties
+          # A pull request's pipeline carries its TARGET branch, so every PR run is branch="main" (tried,
+          # 2026-09-21: it still mailed for a PR), and the per-step counter has no branch at all - it names the
+          # WORKFLOW. In the app repos "cd" runs only on a push to main, and the nightly cron workflows "depcheck"
+          # and "pitest" only on main. platform, infra and ops run "ci" on every PUSH, a branch's and main's, and on
+          # no pull request (2026-11-24: their red Renovate pull requests, and 22 red pushes to main in a week,
+          # paged): a branch push's pipeline carries its OWN branch, so the failed-pipeline gate below counts
+          # branch="main" alone - a red branch shows on its commit, the merge commit on main is what pages.
+          # A service container that exits is not a failed step. A Woodpecker restart empties
           # BOTH counters (each is in memory): the first failure after one creates its series at 1, which increase() reads as
           # none - a series new within the window counts too (helm/schnappy/tests/rules/first-failure.test.yaml).
           # A KILLED pipeline is no failure: cancel-previous (on in every repo since 2026-11-21) kills a push's pipeline when
@@ -713,9 +715,9 @@ spec:
             and on (repo)
             (
               sum by (repo) (
-                (increase(woodpecker_pipeline_count{status="failure"}[10m]) > 0)
+                (increase(woodpecker_pipeline_count{status="failure", branch="main"}[10m]) > 0)
                 or
-                (woodpecker_pipeline_count{status="failure"} unless woodpecker_pipeline_count{status="failure"} offset 10m)
+                (woodpecker_pipeline_count{status="failure", branch="main"} unless woodpecker_pipeline_count{status="failure", branch="main"} offset 10m)
               )
             )
           labels:
@@ -730,6 +732,11 @@ spec:
           # next push's pipeline, which ends (success or failure) within the half hour; one nothing replaced leaves its commit
           # never deployed (masi cd 525 hung until the repo's timeout). A step failure 30-40 min ago with no pipeline of its
           # repo ended since: the kill nothing followed. (A real failure ends its pipeline as failure: never this alert.)
+          # A pipeline that ended may be the first of its series - a branch's (platform, infra and ops run ci on every
+          # branch push, and the step counter names no branch), or any after a Woodpecker restart: increase() reads a
+          # series' first sample as no rise, so a series new within the 40 min counts as a pipeline ended (ops'
+          # wave-patches branch, red at 07:29 2026-11-25, paged as killed at 08:00). A branch run killed and never
+          # replaced still reads as main's: the counter cannot tell them apart.
           expr: |
             (
               (sum by (repo, workflow) (increase(woodpecker_step_failures_total{workflow="cd", type!="service"}[10m] offset 30m)) > 0)
@@ -737,7 +744,13 @@ spec:
               (sum by (repo, workflow) (increase(woodpecker_step_failures_total{workflow="ci", type!="service", repo=~"schnappy/(platform|infra|ops)"}[10m] offset 30m)) > 0)
             )
             unless on (repo)
-            (sum by (repo) (increase(woodpecker_pipeline_count[40m])) > 0)
+            (
+              sum by (repo) (
+                (increase(woodpecker_pipeline_count[40m]) > 0)
+                or
+                (woodpecker_pipeline_count unless woodpecker_pipeline_count offset 40m)
+              ) > 0
+            )
           labels:
             severity: warning
           annotations:
@@ -892,6 +905,74 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/NodeExporterDown"
             summary: "node_exporter not scraped"
             description: "The node's disk alerts are silent until this resolves. SSH ten and check 'systemctl status node_exporter'."
+    # ten's volumes on an LVM thin pool (ops setup-volumes.yml; the snapshots: ops volumes-snapshot.yml): every PVC on one
+    # thin LV, snapshotted before a unit that touches a store. A snapshot's changes are what fill the pool, and a full
+    # pool fails every volume's writes at once - which can leave a filesystem needing repair (lvmthin(7)), so it must
+    # never fill. The pool's use and each snapshot's age on ten's node_exporter (textfile collector, lvm_thin.prom,
+    # written every 60 s by lvm-thin-metrics.timer) - so under node_exporter's gate. Before the migration there is no
+    # such file and no LV mounted at /opt/local-path-provisioner: none of these has a series
+    - name: infra-volumes
+      rules:
+        # data or metadata: LVM extends the pool by itself at 80 % (thin_pool_autoextend, from the volume group's spare
+        # 10 %), so this warns before that and the critical one after it has run out
+        - alert: LvmThinPoolAlmostFull
+          expr: |
+            label_replace(lvm_thin_pool_data_percent{job="node-exporter"}, "space", "data", "", "") > 70
+            or label_replace(lvm_thin_pool_metadata_percent{job="node-exporter"}, "space", "metadata", "", "") > 70
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinPoolAlmostFull"
+            summary: "Thin pool {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }}: {{ "{{" }} $labels.space {{ "}}" }} {{ "{{" }} $value {{ "}}" }} % used"
+            description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes - a filesystem may then need repair."
+        - alert: LvmThinPoolCriticallyFull
+          expr: |
+            label_replace(lvm_thin_pool_data_percent{job="node-exporter"}, "space", "data", "", "") > 85
+            or label_replace(lvm_thin_pool_metadata_percent{job="node-exporter"}, "space", "metadata", "", "") > 85
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinPoolCriticallyFull"
+            summary: "Thin pool {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }}: {{ "{{" }} $labels.space {{ "}}" }} {{ "{{" }} $value {{ "}}" }} % used"
+            description: "Over 85 %: LVM's own extension spent, or not running (the runbook checks which). At 100 % every volume's writes fail and a filesystem may need repair."
+        # a snapshot is removed within a day of its unit being verified: kept longer, its changes grow toward a full pool
+        - alert: LvmThinSnapshotOld
+          expr: lvm_thin_snapshot_age_seconds{job="node-exporter"} > 24 * 3600
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinSnapshotOld"
+            summary: "Snapshot {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} of {{ "{{" }} $labels.origin {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }} is {{ "{{" }} $value | humanizeDuration {{ "}}" }} old"
+            description: "Kept over a day: its unit verified - remove it; failed - merge back. Each write since it was taken costs the pool space."
+        # the file stopped being written (the timer or its script failed): the numbers above freeze at their last values,
+        # and a pool filling since would never say so
+        - alert: LvmThinMetricsStale
+          expr: time() - node_textfile_mtime_seconds{job="node-exporter", file=~".*lvm_thin[.]prom"} > 600
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinMetricsStale"
+            summary: "The thin pool's metrics on {{ "{{" }} $labels.instance {{ "}}" }} are {{ "{{" }} $value | humanizeDuration {{ "}}" }} old"
+            description: "lvm-thin-metrics.timer writes them every 60 s. Until it does again, the pool alerts read frozen numbers."
+        # the LV mounted (after the migration) but no pool reading at all: the file gone, never written, unparsable (the
+        # textfile collector drops it whole), or the pool unreadable (its script leaves a blank reading out) - every
+        # alert above silent. Gated on the mount, so nothing fires before the migration; the merge's minute without it is
+        # inside the hold
+        - alert: LvmThinMetricsMissing
+          expr: |
+            node_filesystem_size_bytes{job="node-exporter", mountpoint="/opt/local-path-provisioner"}
+              unless on (instance) lvm_thin_pool_data_percent{job="node-exporter"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinMetricsMissing"
+            summary: "The volumes LV is mounted on {{ "{{" }} $labels.instance {{ "}}" }}, but its thin pool reports nothing"
+            description: "No lvm_thin_pool_data_percent: the pool alerts cannot fire. lvm_thin.prom is missing, unreadable, or the pool unreadable."
     # the offsite git mirror on ten (ops setup-velero.yml): its result on ten's node_exporter (textfile collector) - so
     # under node_exporter's gate (without it the series never comes, and the absent() rule would fire for good)
     - name: infra-offsite-git-mirror
@@ -932,13 +1013,17 @@ spec:
     # first success the set-up's time stands in) - so under node_exporter's gate
     - name: infra-auto-upgrades
       rules:
-        # no successful lists update, or no successful upgrade, for 26 h: a run failed (a broken package, the mirror or
-        # DNS down - a failed lists update counts, APT::Update::Error-Mode - apt's lock held), never ran (its timers off
-        # or gone), none came in the 26 h after set-up, or no series at all (not deployed, the file gone). Read over Prometheus' history, so a restart in between changes nothing; the next
-        # successful run clears it. Until 2026-11-22 nothing upgraded ten at all, and nothing said so
+        # no successful lists update for 50 h, or no successful upgrade for 26 h: a run failed (a broken package, the
+        # mirror or DNS down - a failed lists update counts, APT::Update::Error-Mode - apt's lock held), never ran (its
+        # timers off or gone), none came after set-up, or no series at all (not deployed, the file gone). Each by its own
+        # timer: the upgrade's is daily between 06:00 and 07:00, so 26 h; the lists' fires at 06:00 and 18:00 each with
+        # up to 12 h of random delay and updates only once its stamp is a day old (APT::Periodic::Update-Package-Lists
+        # "1"), so its stamp reaches ~48 h in the ordinary course - at 26 h it paged at 27.2 h on 2026-11-25 with nothing
+        # wrong. Read over Prometheus' history, so a restart in between changes nothing; the next successful run clears
+        # it. Until 2026-11-22 nothing upgraded ten at all, and nothing said so
         - alert: NodeAutoUpgradesFailing
           expr: |-
-            absent(max_over_time(apt_update_last_success_timestamp_seconds{job="node-exporter"}[26h]) > time() - 26 * 3600)
+            absent(max_over_time(apt_update_last_success_timestamp_seconds{job="node-exporter"}[50h]) > time() - 50 * 3600)
             or absent(max_over_time(apt_unattended_upgrade_last_success_timestamp_seconds{job="node-exporter"}[26h])
               > time() - 26 * 3600)
           for: 10m
@@ -946,7 +1031,7 @@ spec:
             severity: warning
           annotations:
             runbook_url: "https://runbooks.pmon.dev/NodeAutoUpgradesFailing"
-            summary: "ten's automatic Debian upgrades have not succeeded for 26 h - its security updates are not being installed"
+            summary: "ten's automatic Debian upgrades have stalled - no lists update for 50 h or no upgrade for 26 h; its security updates are not being installed"
         # a reboot owed for 26 h: the update that asked for it came a morning before at the latest, so a 07:30 reboot
         # did not happen (cancelled, never scheduled - the upgrade failed first - or the timers off). ten runs its old
         # kernel; the fixes are not live until it reboots. Over 10 min, so a missed scrape does not restart the 26 h

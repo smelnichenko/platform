@@ -17,7 +17,7 @@ gateway:
 
 sonarqube:
   enabled: false
-  image: sonarqube:26.9.0.129388-community
+  image: sonarqube:26.11.0.134175-community
   javaOpts: "-Xms512m -Xmx512m"
   adminPassword: ""
   token: ""
@@ -45,7 +45,7 @@ sonarqube:
   # data, then cnpg.
   cnpg:
     enabled: false
-    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:b4bbd2e623f1a8833e9a2a4210480ef215b6d13fc0988b06786a778a5c699a20
+    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
     import: false
     recovery: false
     recoveryServerName: ""

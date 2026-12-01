@@ -1,16 +1,14 @@
 # CI: Lint Helm chart on push
 
-# ONE run per change: the pull request's. Listing `push` as well fired a second pipeline - first for
-# every push to a branch with an open PR (two identical runs on the same sha), then, once that was
-# narrowed to main, for the merge commit as well. Nothing lands here without a PR, so the PR run is
-# the gate; the merge commit carries the same tree that just passed it.
+# Every PUSH runs it, a branch's and main's; no pull request does (2026-11-24). A change is built on its
+# branch (a change of ours on its way, a Renovate unit) and its pull request opened to merge a head already
+# green - one run per push, never two on the same sha (pull_request beside push ran both). A red branch
+# shows on its commit and pages nobody: WoodpeckerBuildFailed counts failed pipelines on main alone, and a
+# branch push's pipeline carries its own branch (a pull request's carried main, so every red PR paged).
+# The merge commit on main runs it again: two branches each green apart can still break main together,
+# and Argo applies main to the live cluster, so the tree that actually lands is checked here.
 when:
-  - event: pull_request
-  # AND the merge commit on main. Not a duplicate: the pull_request run tests the PR's own head, and two
-  # PRs that were each green apart can still break main together. This repo has no other gate - Argo
-  # applies main to the live cluster - so the tree that actually lands is checked here.
   - event: push
-    branch: main
 
 clone:
   - name: git
@@ -86,14 +84,51 @@ steps:
   # ClickHouse started on the chart's config in the chart's image: a config it refuses fails here, not at production's
   # restart; every system log it keeps has a TTL (the script says why)
   - name: clickhouse-config-start
-    image: clickhouse/clickhouse-server:26.8.41.14-alpine
+    image: clickhouse/clickhouse-server:26.8.51.4-alpine
     environment:
-      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.41.14-alpine
+      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.51.4-alpine
     commands:
       - sh .woodpecker/clickhouse-config-start.sh
     backend_options:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101 }  # clickhouse's own user
+
+  # the reports server's nginx: its config as the chart renders it (a store's name to resolve), then taken (nginx -t) and
+  # served against a fake object store in the chart's own nginx image - a directory's URL its index.html by its exact path
+  # (the wave-patches review, 2026-11-28: ${uri} doubled the slash)
+  - name: reports-nginx-render
+    image: alpine/helm:latest
+    commands:
+      - sh .woodpecker/reports-nginx-render.sh
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+    environment:
+      HOME: /tmp  # no user of its own in the image: a home it can write
+  - name: reports-nginx-test
+    image: nginx:1.31-alpine
+    depends_on: [reports-nginx-render]
+    environment:
+      CI_STEP_IMAGE_CHECK: nginx:1.31-alpine
+    commands:
+      - sh .woodpecker/reports-nginx-test.sh
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }  # no root: nginx on 8080 and 9000, /tmp
+
+  # the backups' prune (files/backup-prune.sh) with the real rclone in the charts' rcloneImage (the step's image held to both
+  # values files): its delete path runs only past KEEP backups, which the copy never holds - exercised here, not first on
+  # production's night 8 (the wave-patches review, 2026-11-28; the script says what it seeds)
+  - name: backup-prune-rclone
+    image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    environment:
+      CI_STEP_IMAGE_CHECK: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+      HOME: /tmp  # no user of its own in the image: a home it can write
+    commands:
+      - sh .woodpecker/backup-prune-rclone-test.sh
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
 
   # masi's allow-list and its documentation (docs/masi-allowed-hosts.md) name the same hosts: a host added or removed on
   # one side only fails here
@@ -142,7 +177,7 @@ steps:
     environment:
       HOME: /tmp  # no user of its own in the image: a home it can write
   - name: alertmanager-check
-    image: prom/alertmanager:v0.34.2
+    image: prom/alertmanager:v0.35.1
     depends_on: [alertmanager-render]
     commands:
       - sh .woodpecker/alertmanager-check.sh
@@ -155,7 +190,7 @@ steps:
   # missing secret or an SQL error). A stub psql cannot see that -c strings are
   # not variable-interpolated; this did.
   - name: init-users-script
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       HOME: /tmp  # no user 1000 in the image: a home it can write
       PGHOST: postgres
@@ -172,13 +207,13 @@ steps:
   - name: sonar
     image: git.pmon.dev/schnappy/sonar-scanner:latest
     commands:
-      # A pull request analyses into its OWN project (schnappy-platform-pr): SonarQube CE has no branch analysis, and one
-      # project for both judged a pull request by main's new code (one issue on main failed every PR - Renovate's units
+      # A branch analyses into its OWN project (schnappy-platform-pr): SonarQube CE has no branch analysis, and one
+      # project for both judged a change by main's new code (one issue on main failed every PR - Renovate's units
       # too) and showed whoever pushed last (2026-11-16, as masi since 2026-09-20). Main keeps waiting for its gate.
       # A missing token fails the gate: one that skips itself green is a gate nobody enforces.
       - '[ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_HOST_URL" ] || { echo "SONAR_TOKEN or SONAR_HOST_URL is missing: the quality gate cannot be checked"; exit 1; }'
       - |
-        if [ "$CI_PIPELINE_EVENT" = pull_request ]; then
+        if [ "${CI_COMMIT_BRANCH:-}" != main ]; then
           sonar-scanner -Dsonar.projectKey=schnappy-platform-pr -Dsonar.projectName='Schnappy Platform (pull requests)' -Dsonar.qualitygate.wait=true
         else
           sonar-scanner -Dsonar.qualitygate.wait=true
@@ -198,8 +233,19 @@ steps:
               env: SONAR_HOST_URL
 
 services:
+  # alertmanager-check's mail sink: plain mailpit, STARTTLS on a certificate it makes at its start, the global SMTP
+  # block's login required (the chart's username, the check's password file) - its API read for what arrived
+  - name: mailpit
+    image: axllent/mailpit:latest
+    environment:
+      MP_SMTP_AUTH: "resend:ci-password"
+      MP_SMTP_TLS_CERT: sans:mailpit
+      MP_SMTP_TLS_KEY: sans:mailpit
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
   - name: postgres
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_PASSWORD: test
     backend_options:

@@ -26,7 +26,7 @@ gateway:
 # Both backends can be on simultaneously during cutover.
 clickhouse:
   enabled: false
-  image: clickhouse/clickhouse-server:26.8.41.14-alpine
+  image: clickhouse/clickhouse-server:26.8.51.4-alpine
   password: ""
   existingSecret: ""
   resources:
@@ -59,7 +59,8 @@ clickhouse:
     storeIps: []
     bucket: clickhouse-backups
     keep: 7
-    rcloneImage: rclone/rclone:1.71.2
+    # by digest as well as tag (a Docker Hub tag can move; infra pins rclone so): Renovate moves both
+    rcloneImage: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
   # Realtime envelope archive: events database fed by Kafka, gives
   # analytics + replay over the same publication stream Centrifugo
   # fans out. Enable in tandem with the schnappy-realtime chart.
@@ -79,7 +80,7 @@ clickhouse:
 # Fluent-bit log shipper.
 fluentbit:
   enabled: false
-  image: cr.fluentbit.io/fluent/fluent-bit:5.1.5
+  image: cr.fluentbit.io/fluent/fluent-bit:5.2.1
   resources:
     requests: { memory: "128Mi", cpu: "50m" }
     limits: { memory: "256Mi", cpu: "200m" }
@@ -110,7 +111,7 @@ mimir:
   enabled: false
   # production's own (infra clusters/production/schnappy-observability/values.yaml): a default no environment runs
   # drifted unseen - Grafana 12.4.2, Mimir 2.17.8, Tempo 2.7.2 while production ran 13/3/3 (found 2026-11-15)
-  image: grafana/mimir:3.2.5
+  image: grafana/mimir:3.2.6
   retention: 90d
   minioSecret: schnappy-minio
   resources:
@@ -141,7 +142,7 @@ tempo:
 # Alertmanager
 alertmanager:
   enabled: false
-  image: prom/alertmanager:v0.34.2
+  image: prom/alertmanager:v0.35.1
   alertEmailTo: ""
   alertEmailFrom: "alerts@pmon.dev"
   kagentInvestigate:
@@ -187,7 +188,7 @@ pushgateway:
 # Grafana
 grafana:
   enabled: false
-  image: grafana/grafana:13.2.6  # production's own (see mimir.image)
+  image: grafana/grafana:13.3.2  # production's own (see mimir.image)
   # GF_PLUGINS_PREINSTALL_AUTO_UPDATE (a value removed: Grafana's own default). Grafana 13 on this chart's read-only
   # root filesystem needs false (grafana-deployment.yaml says why) - production's value too
   pluginsPreinstallAutoUpdate: false
@@ -206,7 +207,7 @@ grafana:
   database: sqlite
   cnpg:
     enabled: false
-    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:b4bbd2e623f1a8833e9a2a4210480ef215b6d13fc0988b06786a778a5c699a20
+    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
     storage:
       size: 1Gi
       storageClass: ""
@@ -248,7 +249,7 @@ grafana:
 # Hyperfoil report server (Nginx → MinIO proxy)
 reports:
   enabled: false
-  image: nginx:1.27-alpine
+  image: nginx:1.31-alpine
   ingress:
     enabled: false
     host: reports.local
@@ -262,7 +263,7 @@ reports:
 # can open it from an alert email without logging into Forgejo.
 runbooks:
   enabled: false
-  image: nginx:1.27-alpine
+  image: nginx:1.31-alpine
 
 # smartctl_exporter — drive SMART metrics for NVMe / SATA monitoring.
 # Exporter runs on the host (systemd unit, installed by ops

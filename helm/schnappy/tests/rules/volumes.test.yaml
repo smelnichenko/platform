@@ -1,0 +1,234 @@
+# promtool unit tests for ten's thin pool alerts (schnappy-observability's infra-volumes group; rendered by
+# .woodpecker/render-rules.sh). Data or metadata over 70 % warns, over 85 % pages, each naming which space (both at
+# once: an alert each); each for: window probed just before and just after; a snapshot over a day old warns; the
+# metrics file not written for over 10 minutes warns; the LV mounted with no pool reading warns; at each line and below,
+# nothing - and series of another job, or another file, never count.
+rule_files:
+  - rendered-infra-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # data at 72 %, metadata low: the warning alone, naming data - pending through its 10 minutes
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_pool_data_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '72x30'
+      - series: 'lvm_thin_pool_metadata_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '5x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: LvmThinPoolAlmostFull
+      - eval_time: 11m
+        alertname: LvmThinPoolAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, vg: data, lv: pool, space: data }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolAlmostFull
+              summary: "Thin pool data/pool on ten: data 72 % used"
+              description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes - a filesystem may then need repair."
+      - eval_time: 15m
+        alertname: LvmThinPoolCriticallyFull
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LvmThinMetricsMissing
+        exp_alerts: []
+
+  # data at 90 %, metadata low: the page naming data - pending through its 5 minutes - and the warning beside it
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_pool_data_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '90x30'
+      - series: 'lvm_thin_pool_metadata_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '5x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LvmThinPoolCriticallyFull
+      - eval_time: 6m
+        alertname: LvmThinPoolCriticallyFull
+        exp_alerts:
+          - exp_labels: { severity: critical, job: node-exporter, instance: ten, vg: data, lv: pool, space: data }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolCriticallyFull
+              summary: "Thin pool data/pool on ten: data 90 % used"
+              description: "Over 85 %: LVM's own extension spent, or not running (the runbook checks which). At 100 % every volume's writes fail and a filesystem may need repair."
+      - eval_time: 15m
+        alertname: LvmThinPoolAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, vg: data, lv: pool, space: data }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolAlmostFull
+              summary: "Thin pool data/pool on ten: data 90 % used"
+              description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes - a filesystem may then need repair."
+
+  # metadata at 90 %, data at 40 %: the page naming metadata, and the warning beside it
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_pool_data_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '40x30'
+      - series: 'lvm_thin_pool_metadata_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '90x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LvmThinPoolCriticallyFull
+      - eval_time: 6m
+        alertname: LvmThinPoolCriticallyFull
+        exp_alerts:
+          - exp_labels: { severity: critical, job: node-exporter, instance: ten, vg: data, lv: pool, space: metadata }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolCriticallyFull
+              summary: "Thin pool data/pool on ten: metadata 90 % used"
+              description: "Over 85 %: LVM's own extension spent, or not running (the runbook checks which). At 100 % every volume's writes fail and a filesystem may need repair."
+      - eval_time: 15m
+        alertname: LvmThinPoolAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, vg: data, lv: pool, space: metadata }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolAlmostFull
+              summary: "Thin pool data/pool on ten: metadata 90 % used"
+              description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes - a filesystem may then need repair."
+
+  # both at 86 %, just over the line: a page for each space
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_pool_data_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '86x30'
+      - series: 'lvm_thin_pool_metadata_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '86x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LvmThinPoolCriticallyFull
+        exp_alerts:
+          - exp_labels: { severity: critical, job: node-exporter, instance: ten, vg: data, lv: pool, space: data }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolCriticallyFull
+              summary: "Thin pool data/pool on ten: data 86 % used"
+              description: "Over 85 %: LVM's own extension spent, or not running (the runbook checks which). At 100 % every volume's writes fail and a filesystem may need repair."
+          - exp_labels: { severity: critical, job: node-exporter, instance: ten, vg: data, lv: pool, space: metadata }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolCriticallyFull
+              summary: "Thin pool data/pool on ten: metadata 86 % used"
+              description: "Over 85 %: LVM's own extension spent, or not running (the runbook checks which). At 100 % every volume's writes fail and a filesystem may need repair."
+
+  # both at 85 % exactly, and both at 80 %: the warning for each, no page
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_pool_data_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '85x30'
+      - series: 'lvm_thin_pool_metadata_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '85x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LvmThinPoolCriticallyFull
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LvmThinPoolAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, vg: data, lv: pool, space: data }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolAlmostFull
+              summary: "Thin pool data/pool on ten: data 85 % used"
+              description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes - a filesystem may then need repair."
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, vg: data, lv: pool, space: metadata }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinPoolAlmostFull
+              summary: "Thin pool data/pool on ten: metadata 85 % used"
+              description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes - a filesystem may then need repair."
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_pool_data_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '80x30'
+      - series: 'lvm_thin_pool_metadata_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '80x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LvmThinPoolCriticallyFull
+        exp_alerts: []
+
+  # 70 % exactly, a 23 h old snapshot, the metrics file freshly written, the LV mounted with its pool read: nothing -
+  # nor from another job's old snapshot
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_pool_data_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '70x30'
+      - series: 'lvm_thin_pool_metadata_percent{job="node-exporter",instance="ten",vg="data",lv="pool"}'
+        values: '70x30'
+      - series: 'lvm_thin_snapshot_age_seconds{job="node-exporter",instance="ten",vg="data",lv="pre-a",origin="volumes"}'
+        values: '82800+60x30'
+      - series: 'lvm_thin_snapshot_age_seconds{job="other",instance="ten",vg="data",lv="pre-b",origin="volumes"}'
+        values: '90000+60x30'
+      - series: 'node_textfile_mtime_seconds{job="node-exporter",instance="ten",file="/var/lib/node_exporter/textfile/lvm_thin.prom"}'
+        values: '0+60x30'
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="ten",device="/dev/mapper/data-volumes",fstype="ext4",mountpoint="/opt/local-path-provisioner"}'
+        values: '23000000000x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: LvmThinPoolAlmostFull
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: LvmThinSnapshotOld
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: LvmThinMetricsStale
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: LvmThinMetricsMissing
+        exp_alerts: []
+
+  # a snapshot 25 h old: pending through its 10 minutes, then the warning naming it and its origin
+  - interval: 1m
+    input_series:
+      - series: 'lvm_thin_snapshot_age_seconds{job="node-exporter",instance="ten",vg="data",lv="pre-a",origin="volumes"}'
+        values: '90000+60x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: LvmThinSnapshotOld
+      - eval_time: 11m
+        alertname: LvmThinSnapshotOld
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, vg: data, lv: pre-a, origin: volumes }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinSnapshotOld
+              summary: "Snapshot data/pre-a of volumes on ten is 1d 1h 11m 0s old"
+              description: "Kept over a day: its unit verified - remove it; failed - merge back. Each write since it was taken costs the pool space."
+
+  # the metrics file last written at 0 and never again: over 600 s old from 11 minutes on (600 is not over), firing
+  # 10 minutes after that - not at 20 minutes, at 21. Another file, the name with its dot replaced, another job's: never
+  - interval: 1m
+    input_series:
+      - series: 'node_textfile_mtime_seconds{job="node-exporter",instance="ten",file="/var/lib/node_exporter/textfile/lvm_thin.prom"}'
+        values: '0x30'
+      - series: 'node_textfile_mtime_seconds{job="node-exporter",instance="ten",file="/var/lib/node_exporter/textfile/auto_upgrades.prom"}'
+        values: '0x30'
+      - series: 'node_textfile_mtime_seconds{job="node-exporter",instance="ten",file="/var/lib/node_exporter/textfile/lvm_thinXprom"}'
+        values: '0x30'
+      - series: 'node_textfile_mtime_seconds{job="other",instance="ten",file="/var/lib/node_exporter/textfile/lvm_thin.prom"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: LvmThinMetricsStale
+      - eval_time: 21m
+        alertname: LvmThinMetricsStale
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, file: /var/lib/node_exporter/textfile/lvm_thin.prom }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinMetricsStale
+              summary: "The thin pool's metrics on ten are 21m 0s old"
+              description: "lvm-thin-metrics.timer writes them every 60 s. Until it does again, the pool alerts read frozen numbers."
+
+  # the LV mounted, no pool reading at all: pending through its 10 minutes, then the warning
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node-exporter",instance="ten",device="/dev/mapper/data-volumes",fstype="ext4",mountpoint="/opt/local-path-provisioner"}'
+        values: '23000000000x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: LvmThinMetricsMissing
+      - eval_time: 11m
+        alertname: LvmThinMetricsMissing
+        exp_alerts:
+          - exp_labels: { severity: warning, job: node-exporter, instance: ten, device: /dev/mapper/data-volumes, fstype: ext4, mountpoint: /opt/local-path-provisioner }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/LvmThinMetricsMissing
+              summary: "The volumes LV is mounted on ten, but its thin pool reports nothing"
+              description: "No lvm_thin_pool_data_percent: the pool alerts cannot fire. lvm_thin.prom is missing, unreadable, or the pool unreadable."

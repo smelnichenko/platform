@@ -10,6 +10,9 @@ metadata:
     {{- include "schnappy.s3gw.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  # replaced, never rolled: one pod at a time on its volume - versitygw's multipart publish lock is per process
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "schnappy.s3gw.selectorLabels" . | nindent 6 }}
@@ -35,7 +38,7 @@ spec:
         # versitygw creates neither its backend dir nor its IAM dir, and the IAM
         # dir MUST be separate from the backend or it surfaces as a stray bucket.
         - name: init-dirs
-          image: busybox:1.37
+          image: busybox:1.38
           command: ["sh", "-c", "mkdir -p /data/buckets /data/iam"]
           resources:
             requests: { cpu: 10m, memory: 16Mi }
@@ -52,8 +55,9 @@ spec:
         - name: s3gw
           image: {{ .Values.s3gw.image }}
           imagePullPolicy: IfNotPresent
-          # object=file POSIX backend on the PVC; same gateway the Pi backup
-          # store runs. Driven entirely by env (no command/args).
+          # object=file POSIX backend on the PVC; the same gateway (versitygw) the
+          # Pi backup store runs, each at its own pinned version (this one:
+          # values s3gw.image). Driven entirely by env (no command/args).
           env:
             - name: ROOT_ACCESS_KEY
               valueFrom:

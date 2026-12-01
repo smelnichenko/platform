@@ -141,6 +141,38 @@ pvc_all=$(pvcs schnappy-observability --set prometheus.enabled=true --set grafan
 [ "$(echo "$pvc_all" | grep -c .)" -ge 6 ] || fail "fewer PVCs rendered than the six these charts own: $pvc_all"
 echo "$pvc_all" | grep -v ' "\?Prune=false,Delete=false"\?$' | grep . && fail "a PVC Argo may prune or delete (above)"
 
+# --- the stateful charts: a Deployment on a PersistentVolumeClaim replaced, never rolled ----------------------------
+# One replica on a local-path volume: RollingUpdate starts the new pod beside the old one on the same directory - two
+# versions on one store (versitygw's multipart lock is per process; Mimir's, Grafana's, SonarQube's data the same).
+# Valkey too: no volume, but two behind one Service miss Centrifugo's publications for a moment. schnappy-data,
+# -observability and -sonarqube hold every such Deployment; each renders with its stateful parts on, into its own file,
+# so a chart that fails to render fails here. The set is exact: one that drops out, or a new one on a PVC, is named.
+helm template t helm/schnappy-data --set s3gw.enabled=true --set s3gw.storage.size=1Gi --set s3gw.existingSecret=s3 \
+  --set valkey.enabled=true > .ci-out/recreate-data.yaml || fail "schnappy-data did not render"
+helm template t helm/schnappy-observability --set grafana.enabled=true --set grafana.adminPassword=x \
+  --set mimir.enabled=true --set tempo.enabled=true --set alertmanager.enabled=true --set pushgateway.enabled=true \
+  --set prometheus.enabled=true > .ci-out/recreate-obs.yaml || fail "schnappy-observability did not render"
+helm template t helm/schnappy-sonarqube --set sonarqube.enabled=true --set sonarqube.postgres.password=x \
+  > .ci-out/recreate-sonar.yaml || fail "schnappy-sonarqube did not render"
+python3 - .ci-out/recreate-data.yaml .ci-out/recreate-obs.yaml .ci-out/recreate-sonar.yaml > .ci-out/recreate.txt \
+  <<'PY_RECREATE' || fail "the rendered Deployments could not be read"
+import sys, yaml
+for f in sys.argv[1:]:
+    for d in yaml.safe_load_all(open(f)):
+        if not d or d.get("kind") != "Deployment":
+            continue
+        pod = d["spec"]["template"]["spec"]
+        pvc = any("persistentVolumeClaim" in (v or {}) for v in pod.get("volumes") or [])
+        name = d["metadata"]["name"]
+        if pvc or name == "t-schnappy-valkey":
+            print(name, (d["spec"].get("strategy") or {}).get("type") or "RollingUpdate")
+PY_RECREATE
+want="t-schnappy-alertmanager t-schnappy-apt-cache t-schnappy-grafana t-schnappy-mimir t-schnappy-pushgateway \
+t-schnappy-s3gw t-schnappy-sonarqube t-schnappy-tempo t-schnappy-valkey"
+got=$(awk '{print $1}' .ci-out/recreate.txt | sort | tr '\n' ' ' | sed 's/ $//')
+[ "$got" = "$want" ] || fail "the Deployments on a PVC (and Valkey) are not the expected set - want: $want; rendered: $got"
+awk '$2 != "Recreate"' .ci-out/recreate.txt | grep . && fail "a Deployment on a PVC (or Valkey) that rolls instead of being replaced (above)"
+
 # --- schnappy-observability: Grafana's ClickHouse plugin at a pinned version ----------------------------------------
 # unversioned, each Grafana got the newest at its first start and kept it on its volume: production 4.22.0, a copy
 # built later 4.22.1 - the full run proved a plugin production does not run
@@ -178,9 +210,10 @@ grep -q 'woodpecker_step_failures_total{workflow=~"cd|depcheck|pitest", type!="s
 # step failure paging only beside a rise in its repo's FAILED pipelines (a pipeline cancel-previous killed is no failure)
 awk '/and on \(repo\)/ {exit} {print}' .ci-out/build-failed.rule | grep -q 'woodpecker_pipeline_count' \
   && fail "WoodpeckerBuildFailed's signal is woodpecker_pipeline_count, which counts every pull request as main (it may only gate the step failures)"
-awk '/and on \(repo\)/ {s=1} s' .ci-out/build-failed.rule | grep -q 'woodpecker_pipeline_count{status="failure"}' \
-  || fail "WoodpeckerBuildFailed no longer gates a step failure on its repo's failed pipelines: a killed pipeline (cancel-previous) pages"
-grep -q 'workflow="ci", type!="service", repo=~"schnappy/(platform|infra|ops)"' .ci-out/build-failed.rule || fail "the repos that push to main directly are no longer watched"
+# ...and only main's: platform, infra and ops run ci on every branch push, and a red branch pipeline carries its own branch
+awk '/and on \(repo\)/ {s=1} s' .ci-out/build-failed.rule | grep -q 'woodpecker_pipeline_count{status="failure", branch="main"}' \
+  || fail "WoodpeckerBuildFailed no longer gates a step failure on its repo's failed pipelines ON MAIN: a killed pipeline (cancel-previous) or a red branch pages"
+grep -q 'workflow="ci", type!="service", repo=~"schnappy/(platform|infra|ops)"' .ci-out/build-failed.rule || fail "the ci workflow of platform, infra and ops (main's merge commits) is no longer watched"
 
 # --- schnappy-observability: no alert reaches the LLM agents unless somebody switches that on ------------------------
 am='--set prometheus.enabled=true --set alertmanager.enabled=true --set alertmanager.alertEmailTo=ops@example.org'
@@ -309,6 +342,7 @@ br=$(doc Deployment t-schnappy-masi-browser)
 echo "$br" | grep -q 'image: "ghcr.io/browserless/chromium:v[0-9][0-9.]*@sha256:[0-9a-f]\{64\}"$' || fail "masi-browser image is not pinned by its release tag and digest"
 echo "$br" | grep -q 'automountServiceAccountToken: false$' || fail "masi-browser mounts a service-account token"
 [ "$(envref "$br" TOKEN)" = "t-masi-browser TOKEN" ] || fail "masi-browser has no TOKEN (any rendered page could open a CDP session over loopback)"
+[ "$(envv "$br" STRICT_TOKEN_USE)" = '"true"' ] || fail "masi-browser does not require its TOKEN on every route (STRICT_TOKEN_USE)"
 [ "$(echo "$br" | grep -c 'secretKeyRef:')" = 1 ] || fail "masi-browser must reference exactly one secret key (its own token)"
 echo "$br" | grep -q 'envFrom\|secretName:\|secretRef:\|csi:' && fail "masi-browser must mount no secrets"
 for d in "$dep" "$br"; do
@@ -677,9 +711,64 @@ for b in bad:
     print(b, file=sys.stderr)
 sys.exit(1 if bad else 0)
 PY_JOB_DIGESTS
+# the same as they render: a templated image (rclone's {{ $b.rcloneImage }}) skips the scan above - every container and
+# init container of every Job and CronJob pod rendered here, by digest. Three are a server's own image by tag, each held
+# to that server by a check of its own: ScyllaDB's (the schema Job's cqlsh at the ScyllaCluster's version - the operator
+# runs it by tag; scylla-version-check.sh), Kafka's tools (apache/kafka at strimzi.kafkaVersion - kafka-backup.yaml
+# refuses another tag) and ClickHouse's (clickhouse.image, the StatefulSet's - clickhouse-config-start.sh holds CI's
+# step image to it by string). And hyperfoil's, our own build its CD pushes as latest (hyperfoil's .woodpecker/cd.yaml)
+helm template t helm/schnappy-test/ --set smokeTest.enabled=true > .ci-out/jobs-st.yaml \
+  || fail "schnappy-test with its smoke CronJob did not render"
+python3 - $sel-app.yaml $sel-data.yaml $sel-obs.yaml $sel-sq.yaml .ci-out/jobs-hf.yaml .ci-out/jobs-chb.yaml .ci-out/jobs-kb.yaml \
+  .ci-out/jobs-st.yaml <<'PY_JOB_RENDERED' \
+  || fail "a Job's or CronJob's image, as it renders, by tag alone (said above)"
+import re, sys, yaml
+bad, seen = [], set()
+for p in sys.argv[1:]:
+    for d in yaml.safe_load_all(open(p)):
+        if not isinstance(d, dict):
+            continue
+        pods = []
+        if d.get("kind") == "Job":
+            pods.append(d["spec"]["template"])
+        elif d.get("kind") == "CronJob":
+            pods.append(d["spec"]["jobTemplate"]["spec"]["template"])
+        elif d.get("kind") == "ConfigMap":
+            for v in (d.get("data") or {}).values():
+                if isinstance(v, str) and re.search(r"(?m)^kind: Job$", v):
+                    pods.append(yaml.safe_load(v)["spec"]["template"])
+        for t in pods:
+            seen.add(d["metadata"]["name"])
+            for c in (t["spec"].get("initContainers") or []) + (t["spec"].get("containers") or []):
+                img = str(c.get("image", ""))
+                if re.match(r"(scylladb/scylla|apache/kafka|clickhouse/clickhouse-server):[0-9][0-9.]*(-alpine)?$", img) \
+                        or img == "git.pmon.dev/schnappy/hyperfoil:latest":
+                    continue
+                if not re.search(r"@sha256:[0-9a-f]{64}$", img):
+                    bad.append("%s %s, container %s: %s" % (d["kind"], d["metadata"]["name"], c.get("name"), c.get("image")))
+# every Job, CronJob and Job-in-ConfigMap these renders make, read - one lost from a render is a gap, not a pass
+want = {"t-schnappy-s3gw-buckets", "t-schnappy-kafka-backup", "t-schnappy-clickhouse-backup", "t-schnappy-clickhouse-init",
+        "t-schnappy-clickhouse-backup-prune", "t-schnappy-k6-smoke", "t-schnappy-sonarqube-setup", "t-schnappy-hyperfoil-jobspec",
+        "t-schnappy-hyperfoil-load", "t-schnappy-postgres-init-users", "t-schnappy-scylla-schema", "schnappy-k6-smoke"}
+if not want <= seen:
+    bad.append("not every Job read: %s missing" % sorted(want - seen))
+for b in bad:
+    print(b, file=sys.stderr)
+sys.exit(1 if bad else 0)
+PY_JOB_RENDERED
 # every chart's hooks hashed as they run - their templates and the ConfigMaps they mount; a comment moves none, an object
 # moves its own keys alone (hook-hash-check.py: each chart's copy changed, template by template)
 python3 .woodpecker/hook-hash-check.py .ci-out || fail "the hook-templates hashes (said above)"
+# the CNPG Cluster names its updates: switchover for the primary, unsupervised (infra's schnappy-data-envs no longer ignores
+# either - a change to them shows in Argo)
+python3 - $sel-data.yaml <<'PY_CNPG_UPDATES' || fail "the CNPG Cluster's update method or strategy (said above)"
+import sys, yaml
+cl = [d for d in yaml.safe_load_all(open(sys.argv[1])) if isinstance(d, dict) and d.get("kind") == "Cluster"
+      and str(d.get("apiVersion", "")).startswith("postgresql.cnpg.io/")]
+got = [(d["metadata"]["name"], d["spec"].get("primaryUpdateMethod"), d["spec"].get("primaryUpdateStrategy")) for d in cl]
+if not cl or any(g[1:] != ("switchover", "unsupervised") for g in got):
+    sys.exit("the CNPG Clusters' primaryUpdateMethod and primaryUpdateStrategy: %s (want switchover, unsupervised)" % got)
+PY_CNPG_UPDATES
 # PostgreSQL's policy exactly: the CNPG cluster the data chart makes, ALLOW, 5432 for the app services, the instances
 # (replication) and the init-users Job's own ServiceAccount (read from its Job), 8000 (the operator's plaintext status
 # calls) from any source, in dry run until its shadow_denied has read 0 for a day. One more name or rule, a DENY or

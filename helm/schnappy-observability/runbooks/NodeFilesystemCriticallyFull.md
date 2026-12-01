@@ -20,3 +20,6 @@ The same as [NodeFilesystemAlmostFull](NodeFilesystemAlmostFull.md): find what i
 1. Unused images: `ssh ten 'sudo crictl rmi --prune'` (not during an upgrade step).
 2. Old journal: `ssh ten 'sudo journalctl --vacuum-size=1G'`.
 3. A growing volume: shorten its retention through its chart; deleting a volume's data needs the owner's OK.
+4. The mountpoint is `/opt/local-path-provisioner`: the volumes outgrew their own LV (ops setup-volumes.yml) - steps 1
+   and 2 free nothing there. Growing the LV and its filesystem from the thin pool is a decision; shorten a volume's
+   retention meanwhile.
