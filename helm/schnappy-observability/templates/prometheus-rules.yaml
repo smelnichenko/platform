@@ -905,11 +905,12 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/NodeExporterDown"
             summary: "node_exporter not scraped"
             description: "The node's disk alerts are silent until this resolves. SSH ten and check 'systemctl status node_exporter'."
-    # ten's volumes on an LVM thin pool (ops setup-volumes.yml, plan 132): every PVC on one thin LV, snapshotted before a
-    # unit that touches a store. A full pool blocks every volume at once (errors when full: writes fail, nothing written
-    # is damaged), and a snapshot's changes fill it. The pool's use and each snapshot's age on ten's node_exporter
-    # (textfile collector, lvm_thin.prom, written every 60 s by lvm-thin-metrics.timer) - so under node_exporter's gate;
-    # before the migration there is no such file and none of these has a series
+    # ten's volumes on an LVM thin pool (ops setup-volumes.yml; the snapshots: ops volumes-snapshot.yml): every PVC on one
+    # thin LV, snapshotted before a unit that touches a store. A snapshot's changes are what fill the pool, and a full
+    # pool fails every volume's writes at once - which can leave a filesystem needing repair (lvmthin(7)), so it must
+    # never fill. The pool's use and each snapshot's age on ten's node_exporter (textfile collector, lvm_thin.prom,
+    # written every 60 s by lvm-thin-metrics.timer) - so under node_exporter's gate. Before the migration there is no
+    # such file and no LV mounted at /opt/local-path-provisioner: none of these has a series
     - name: infra-volumes
       rules:
         # data or metadata: LVM extends the pool by itself at 80 % (thin_pool_autoextend, from the volume group's spare
@@ -924,7 +925,7 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/LvmThinPoolAlmostFull"
             summary: "Thin pool {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }}: {{ "{{" }} $labels.space {{ "}}" }} {{ "{{" }} $value {{ "}}" }} % used"
-            description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes."
+            description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes - a filesystem may then need repair."
         - alert: LvmThinPoolCriticallyFull
           expr: |
             label_replace(lvm_thin_pool_data_percent{job="node-exporter"}, "space", "data", "", "") > 85
@@ -935,7 +936,7 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/LvmThinPoolCriticallyFull"
             summary: "Thin pool {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }}: {{ "{{" }} $labels.space {{ "}}" }} {{ "{{" }} $value {{ "}}" }} % used"
-            description: "Over 85 %, past LVM's own extension: at 100 % every volume's writes fail. Remove the snapshot now - it frees everything its changes used."
+            description: "Over 85 %: LVM's own extension spent, or not running (the runbook checks which). At 100 % every volume's writes fail and a filesystem may need repair."
         # a snapshot is removed within a day of its unit being verified: kept longer, its changes grow toward a full pool
         - alert: LvmThinSnapshotOld
           expr: lvm_thin_snapshot_age_seconds{job="node-exporter"} > 24 * 3600
@@ -957,6 +958,21 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/LvmThinMetricsStale"
             summary: "The thin pool's metrics on {{ "{{" }} $labels.instance {{ "}}" }} are {{ "{{" }} $value | humanizeDuration {{ "}}" }} old"
             description: "lvm-thin-metrics.timer writes them every 60 s. Until it does again, the pool alerts read frozen numbers."
+        # the LV mounted (after the migration) but no pool reading at all: the file gone, never written, unparsable (the
+        # textfile collector drops it whole), or the pool unreadable (its script leaves a blank reading out) - every
+        # alert above silent. Gated on the mount, so nothing fires before the migration; the merge's minute without it is
+        # inside the hold
+        - alert: LvmThinMetricsMissing
+          expr: |
+            node_filesystem_size_bytes{job="node-exporter", mountpoint="/opt/local-path-provisioner"}
+              unless on (instance) lvm_thin_pool_data_percent{job="node-exporter"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinMetricsMissing"
+            summary: "The volumes LV is mounted on {{ "{{" }} $labels.instance {{ "}}" }}, but its thin pool reports nothing"
+            description: "No lvm_thin_pool_data_percent: the pool alerts cannot fire. lvm_thin.prom is missing, unreadable, or the pool unreadable."
     # the offsite git mirror on ten (ops setup-velero.yml): its result on ten's node_exporter (textfile collector) - so
     # under node_exporter's gate (without it the series never comes, and the absent() rule would fire for good)
     - name: infra-offsite-git-mirror
