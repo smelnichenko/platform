@@ -12,7 +12,7 @@ grep -q '^groups:' "$out/rendered-rules.yaml" || { echo "rendered rules have no 
 grep -q 'alert: MasiBudgetDay' "$out/rendered-rules.yaml" || { echo "masi group not rendered" >&2; exit 1; }
 # the cluster-wide rules (schnappy-observability), as the infra namespace renders them
 helm template t helm/schnappy-observability/ --namespace schnappy-infra \
-  --set prometheus.enabled=true --set alertmanager.enabled=true --set nodeExporter.enabled=true \
+  --set prometheus.enabled=true --set alertmanager.enabled=true --set nodeExporter.enabled=true --set smartctl.enabled=true \
   --set clickhouse.backup.enabled=true --set clickhouse.backup.endpoint=http://192.168.11.5:9000 \
   --show-only templates/prometheus-rules.yaml \
   | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$out/rendered-infra-rules.yaml"

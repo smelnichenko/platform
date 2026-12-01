@@ -792,6 +792,19 @@ spec:
             summary: "NVMe critical warning on {{ "{{" }} $labels.device {{ "}}" }}"
             description: "Composite NVMe warning bitfield non-zero (spare low / temp / read-only / volatile-memory backup / persistent-memory unreliable). Inspect via 'nvme smart-log /dev/disk/by-id/{{ "{{" }} $labels.device {{ "}}" }}'."
 
+        # Heat before the drive's own limit: ten's Samsung 980 PROs warn at 82 °C (the critical-warning bit above, a page);
+        # sustained heat under it is a cooling problem to fix first. Spare running low needs no rule of its own: the drive
+        # sets that same bit at its spare threshold (10 %)
+        - alert: SmartctlTemperatureHigh
+          expr: smartctl_device_temperature{temperature_type="current"} > 70
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/SmartctlTemperatureHigh"
+            summary: "{{ "{{" }} $labels.device {{ "}}" }} at {{ "{{" }} $value {{ "}}" }} °C for 15 minutes"
+            description: "Over 70 °C, sustained. The drive itself warns at 82 °C (SmartctlNvmeCriticalWarning) and throttles there."
+
         # Data integrity — one media error means the drive returned bad data
         # or detected corruption. Should be zero in steady state.
         - alert: SmartctlMediaErrors

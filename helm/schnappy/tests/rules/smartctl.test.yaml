@@ -1,0 +1,30 @@
+# promtool unit tests for SmartctlTemperatureHigh (schnappy-observability's infra-smartctl group; rendered by
+# .woodpecker/render-rules.sh with smartctl enabled). A drive over 70 °C for 15 minutes warns, naming it; at 70 °C
+# nothing; a reading of another temperature_type never counts. Labels as ten's smartctl_exporter 0.15.0 serves them.
+rule_files:
+  - rendered-infra-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # one drive at 72 °C: pending through its 15 minutes, then the warning naming it; the other at 70 °C, and a
+  # reading of another type at 90: nothing
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="ten",device="nvme-Samsung_SSD_980_PRO_1TB_S5GXNG0NA10983L",temperature_type="current"}'
+        values: '72x30'
+      - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="ten",device="nvme-Samsung_SSD_980_PRO_1TB_S5GXNG0NA10970L",temperature_type="current"}'
+        values: '70x30'
+      - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="ten",device="nvme-Samsung_SSD_980_PRO_1TB_S5GXNG0NA10970L",temperature_type="drive_trip"}'
+        values: '90x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: SmartctlTemperatureHigh
+      - eval_time: 16m
+        alertname: SmartctlTemperatureHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, job: smartctl-exporter, instance: ten, device: nvme-Samsung_SSD_980_PRO_1TB_S5GXNG0NA10983L, temperature_type: current }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/SmartctlTemperatureHigh
+              summary: "nvme-Samsung_SSD_980_PRO_1TB_S5GXNG0NA10983L at 72 °C for 15 minutes"
+              description: "Over 70 °C, sustained. The drive itself warns at 82 °C (SmartctlNvmeCriticalWarning) and throttles there."
