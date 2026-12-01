@@ -301,7 +301,7 @@ spec:
             # the browser's sessions are shared by every masi pod: each takes its share (at least one), or two pods each
             # starting maxParallel sessions overrun the browser's CONCURRENT and get 429s
             - name: MASI_BROWSER_MAX_PARALLEL
-              value: {{ max 1 (div (int .Values.masiService.browser.maxParallel) (int .Values.masiService.replicas)) | quote }}
+              value: {{ max 1 (div (int .Values.masiService.browser.maxParallel) (max 1 (int .Values.masiService.replicas))) | quote }}
             - name: MASI_BROWSER_RUN_DEADLINE_MS
               value: {{ .Values.masiService.browser.timeoutMs | quote }}
             {{- else }}
