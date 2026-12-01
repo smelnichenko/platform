@@ -905,6 +905,58 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/NodeExporterDown"
             summary: "node_exporter not scraped"
             description: "The node's disk alerts are silent until this resolves. SSH ten and check 'systemctl status node_exporter'."
+    # ten's volumes on an LVM thin pool (ops setup-volumes.yml, plan 132): every PVC on one thin LV, snapshotted before a
+    # unit that touches a store. A full pool blocks every volume at once (errors when full: writes fail, nothing written
+    # is damaged), and a snapshot's changes fill it. The pool's use and each snapshot's age on ten's node_exporter
+    # (textfile collector, lvm_thin.prom, written every 60 s by lvm-thin-metrics.timer) - so under node_exporter's gate;
+    # before the migration there is no such file and none of these has a series
+    - name: infra-volumes
+      rules:
+        # data or metadata: LVM extends the pool by itself at 80 % (thin_pool_autoextend, from the volume group's spare
+        # 10 %), so this warns before that and the critical one after it has run out
+        - alert: LvmThinPoolAlmostFull
+          expr: |
+            label_replace(lvm_thin_pool_data_percent{job="node-exporter"}, "space", "data", "", "") > 70
+            or label_replace(lvm_thin_pool_metadata_percent{job="node-exporter"}, "space", "metadata", "", "") > 70
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinPoolAlmostFull"
+            summary: "Thin pool {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }}: {{ "{{" }} $labels.space {{ "}}" }} {{ "{{" }} $value {{ "}}" }} % used"
+            description: "Over 70 %. A snapshot's changes grow it: remove the snapshot of a verified unit now. Full, the pool fails every volume's writes."
+        - alert: LvmThinPoolCriticallyFull
+          expr: |
+            label_replace(lvm_thin_pool_data_percent{job="node-exporter"}, "space", "data", "", "") > 85
+            or label_replace(lvm_thin_pool_metadata_percent{job="node-exporter"}, "space", "metadata", "", "") > 85
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinPoolCriticallyFull"
+            summary: "Thin pool {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }}: {{ "{{" }} $labels.space {{ "}}" }} {{ "{{" }} $value {{ "}}" }} % used"
+            description: "Over 85 %, past LVM's own extension: at 100 % every volume's writes fail. Remove the snapshot now - it frees everything its changes used."
+        # a snapshot is removed within a day of its unit being verified: kept longer, its changes grow toward a full pool
+        - alert: LvmThinSnapshotOld
+          expr: lvm_thin_snapshot_age_seconds{job="node-exporter"} > 24 * 3600
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinSnapshotOld"
+            summary: "Snapshot {{ "{{" }} $labels.vg {{ "}}" }}/{{ "{{" }} $labels.lv {{ "}}" }} of {{ "{{" }} $labels.origin {{ "}}" }} on {{ "{{" }} $labels.instance {{ "}}" }} is {{ "{{" }} $value | humanizeDuration {{ "}}" }} old"
+            description: "Kept over a day: its unit verified - remove it; failed - merge back. Each write since it was taken costs the pool space."
+        # the file stopped being written (the timer or its script failed): the numbers above freeze at their last values,
+        # and a pool filling since would never say so
+        - alert: LvmThinMetricsStale
+          expr: time() - node_textfile_mtime_seconds{job="node-exporter", file=~".*lvm_thin[.]prom"} > 600
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LvmThinMetricsStale"
+            summary: "The thin pool's metrics on {{ "{{" }} $labels.instance {{ "}}" }} are {{ "{{" }} $value | humanizeDuration {{ "}}" }} old"
+            description: "lvm-thin-metrics.timer writes them every 60 s. Until it does again, the pool alerts read frozen numbers."
     # the offsite git mirror on ten (ops setup-velero.yml): its result on ten's node_exporter (textfile collector) - so
     # under node_exporter's gate (without it the series never comes, and the absent() rule would fire for good)
     - name: infra-offsite-git-mirror
