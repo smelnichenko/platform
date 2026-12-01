@@ -466,6 +466,30 @@ helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set masiServi
   && fail "masi-browser rendered without a token secret"
 # the API docs are off unless switched on: the default renders "false", test renders "true"
 echo "$masi" | grep -A1 'name: MASI_API_DOCS_ENABLED' | grep -q 'value: "false"' || fail "masi API docs must be off by default"
+
+# a store unit's write freeze (writeFreeze, ops' plan 132 step 4.1): every app that writes to a store at 0 replicas, the
+# site and masi's browser at their own; the k6 PostSync Job skipped (it would fail against the stopped apps) and NOTHING
+# else gone - an object missing from the render, with Argo's prune off, leaves the app OutOfSync for the freeze
+wf() { helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set vault.secretsEnabled=true \
+  --set admin.enabled=true --set chatService.enabled=true --set chessService.enabled=true --set smokeTest.enabled=true \
+  --set masiService.enabled=true --set masiService.replicas=2 --set masiService.browser.enabled=true \
+  --set masiService.browser.existingSecret=t-masi-browser --set app.replicas=2 \
+  --set 'games[0].name=g' --set 'games[0].path=g' --set 'games[0].image.repository=r' --set 'games[0].image.tag=t' "$@"; }
+# "<kind> <name>" of every object; "<name> <replicas>" of every Deployment
+objs() { echo "$1" | awk '/^---/ { k = "" } /^kind: / && k == "" { k = $2; n = "" } k != "" && /^  name: / && n == "" { n = $2; print k, n }' | sort; }
+reps() { echo "$1" | awk '/^---/ { d = 0; n = "" } /^kind: Deployment$/ { d = 1 } d && /^  name: / && n == "" { n = $2 } d && /^  replicas: / { print n, $2 }' | sort; }
+frozen=$(wf --set writeFreeze=true) || fail "the apps chart did not render with writeFreeze"
+thawed=$(wf) || fail "the apps chart did not render"
+[ "$(reps "$frozen" | tr '\n' ' ')" = "t-schnappy-admin 0 t-schnappy-chat 0 t-schnappy-chess 0 t-schnappy-g 0 t-schnappy-masi 0 t-schnappy-masi-browser 1 t-schnappy-monitor 0 t-schnappy-site 1 " ] \
+  || fail "writeFreeze: the writers not all at 0, or the site or browser moved: $(reps "$frozen" | tr '\n' ' ')"
+[ "$(reps "$thawed" | tr '\n' ' ')" = "t-schnappy-admin 1 t-schnappy-chat 1 t-schnappy-chess 1 t-schnappy-g 1 t-schnappy-masi 2 t-schnappy-masi-browser 1 t-schnappy-monitor 2 t-schnappy-site 1 " ] \
+  || fail "writeFreeze off: an app not at its own count: $(reps "$thawed" | tr '\n' ' ')"
+objs "$thawed" > .ci-out/wf-thawed.txt
+objs "$frozen" > .ci-out/wf-frozen.txt
+grep -q '^Job t-schnappy-k6-smoke$' .ci-out/wf-thawed.txt || fail "the k6 smoke Job is missing without the freeze"
+[ "$(grep -v -x 'Job t-schnappy-k6-smoke' .ci-out/wf-thawed.txt)" = "$(cat .ci-out/wf-frozen.txt)" ] \
+  || fail "writeFreeze dropped or added an object besides the k6 Job: $(diff .ci-out/wf-thawed.txt .ci-out/wf-frozen.txt | grep '^[<>]' | tr '\n' ' ')"
+grep -q '^PodDisruptionBudget t-schnappy-masi$' .ci-out/wf-frozen.txt || fail "writeFreeze dropped masi's disruption budget"
 helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set masiService.enabled=true --set masiService.apiDocs.enabled=true \
   | grep -A1 'name: MASI_API_DOCS_ENABLED' | grep -q 'value: "true"' || fail "masi API docs switch does not reach the pod"
 # the browser image: Renovate moves it here (the upgrade cycle) and masi CI's sidecar (the app preset) - each a

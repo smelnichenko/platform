@@ -475,6 +475,12 @@ tracing:
 
 # k6 smoke test, run as an Argo PostSync hook Job after every sync.
 # (The scheduled CronJob variant lives in the schnappy-test chart.)
+# A store unit's write freeze (ops' docs/plans/132-volume-snapshots.md, step 4.1): true puts every app that writes to
+# a store at 0 replicas (monitor, admin, chat, chess, masi, the games) and skips the k6 PostSync smoke test, which
+# would fail against them. Their other objects stay rendered, so the app stays Synced; false puts each back at its
+# own count. The site and masi's browser keep running.
+writeFreeze: false
+
 smokeTest:
   enabled: true
   image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276

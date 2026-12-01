@@ -6,7 +6,7 @@ metadata:
   labels:
     {{- include "schnappy.admin.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.admin.replicas }}
+  replicas: {{ if .Values.writeFreeze }}0{{ else }}{{ .Values.admin.replicas }}{{ end }}
   # Single node: recreate in place (maxSurge 0) so a roll never deadlocks on
   # CPU-request headroom. A brief blip per deploy is the accepted trade-off.
   strategy:
