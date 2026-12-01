@@ -22,24 +22,27 @@ clone:
         securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
 
 steps:
+  # BuildKit, rootless (ci-tools' buildkit image, under the node's ci-buildkit AppArmor and seccomp profiles - the only
+  # namespace and pods allowed them); Docker Hub through Nexus is the image's buildkitd.toml
   - name: push-image
-    image: gcr.io/kaniko-project/executor:debug
+    image: git.pmon.dev/schnappy/buildkit:latest
+    pull: true
     commands:
-      - mkdir -p /kaniko/.docker
+      - mkdir -p "$HOME/.docker"
       - |
-        echo "{\"auths\":{\"git.pmon.dev\":{\"username\":\"$REGISTRY_USER\",\"password\":\"$REGISTRY_TOKEN\"}}}" > /kaniko/.docker/config.json
-      - GIT_HASH=$(echo "$CI_COMMIT_SHA" | cut -c1-7)
-      - |
-        /kaniko/executor \
-          --context=apt-cache \
-          --dockerfile=apt-cache/Dockerfile \
-          --destination=git.pmon.dev/schnappy/apt-cacher-ng:$GIT_HASH \
-          --skip-tls-verify-registry=git.pmon.dev \
-          --registry-mirror=nexus.pmon.dev:8082 \
-          --insecure-registry=nexus.pmon.dev:8082
+        echo "{\"auths\":{\"git.pmon.dev\":{\"username\":\"$REGISTRY_USER\",\"password\":\"$REGISTRY_TOKEN\"}}}" > "$HOME/.docker/config.json"
+      - >-
+        buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=apt-cache --local dockerfile=apt-cache
+        --output type=image,name=git.pmon.dev/schnappy/apt-cacher-ng:$(echo "$CI_COMMIT_SHA" | cut -c1-7),push=true
+        --progress plain
     backend_options:
       kubernetes:
-        securityContext: { runAsNonRoot: false, runAsUser: 0, runAsGroup: 0 }  # Kaniko builds as root - root only inside its user namespace
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          apparmorProfile: { type: Localhost, localhostProfile: ci-buildkit }
+          seccompProfile: { type: Localhost, localhostProfile: ci-buildkit.json }
         resources:
           requests: { memory: 512Mi }
         secrets:
