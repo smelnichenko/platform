@@ -25,6 +25,7 @@ ssh ten 'sudo du -sh /opt/local-path-provisioner/* | sort -h | tail'   # the big
 | `/var/lib/containerd` large | images of past versions (upgrades) - the kubelet's GC removes unused ones at 85 % used |
 | one volume grows | ClickHouse logs, s3gw, the CI cache - check that volume's retention |
 | `/var/log` large | journald or a container's log rotation |
+| the mountpoint is `/opt/local-path-provisioner` | the volumes outgrew their own LV (ops setup-volumes.yml: a thin LV of 60 % of the pool) - its size, not `/`, is what fills; growing it is a decision, never pruning a volume |
 
 ## Mitigation
 
