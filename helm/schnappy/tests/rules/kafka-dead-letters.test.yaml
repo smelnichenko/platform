@@ -157,3 +157,29 @@ tests:
             exp_annotations:
               runbook_url: https://runbooks.pmon.dev/UserEventOutboxStuck
               summary: "admin's user events are not going out to Kafka (unsent past 5 min, or its publisher stopped)"
+
+  # admin at 0 replicas on purpose (a store unit's write freeze, 2026-12-01 fired at 5 min): no heartbeat, quiet for the
+  # freeze; admin back at 1 and its publisher still not running: fires again after 5 min. Another deployment at 0 (chat)
+  # and another namespace's admin at 0 change nothing
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_spec_replicas{job="schnappy-kube-state-metrics", namespace="schnappy-production", deployment="t-schnappy-admin"}'
+        values: '0x20 1x20'
+      - series: 'kube_deployment_spec_replicas{job="schnappy-kube-state-metrics", namespace="schnappy-production", deployment="t-schnappy-chat"}'
+        values: '0x40'
+      - series: 'kube_deployment_spec_replicas{job="schnappy-kube-state-metrics", namespace="schnappy-test", deployment="t-schnappy-admin"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: UserEventOutboxStuck
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: UserEventOutboxStuck
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: UserEventOutboxStuck
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: schnappy-production, job: schnappy-admin }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/UserEventOutboxStuck
+              summary: "admin's user events are not going out to Kafka (unsent past 5 min, or its publisher stopped)"

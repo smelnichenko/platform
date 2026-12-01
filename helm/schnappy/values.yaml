@@ -473,6 +473,13 @@ tracing:
   # → more frequent, smaller batches → lower per-export latency.
   scheduleDelay: "1s"
 
+# The write freeze around a store's upgrade: undoing the upgrade merges a snapshot of the volumes back, which loses
+# everything written after it, so the apps that write to a store stop first. true puts monitor, admin, chat, chess
+# and masi at 0 replicas, skips the k6 PostSync smoke test (it would fail against them) and suspends the hyperfoil
+# load CronJob. Every other object stays rendered, so the app stays Synced; false puts each back at its own count.
+# The site, the games (static files; their scores go through monitor) and masi's browser keep running.
+writeFreeze: false
+
 # k6 smoke test, run as an Argo PostSync hook Job after every sync.
 # (The scheduled CronJob variant lives in the schnappy-test chart.)
 smokeTest:

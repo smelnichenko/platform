@@ -466,8 +466,52 @@ helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set masiServi
   && fail "masi-browser rendered without a token secret"
 # the API docs are off unless switched on: the default renders "false", test renders "true"
 echo "$masi" | grep -A1 'name: MASI_API_DOCS_ENABLED' | grep -q 'value: "false"' || fail "masi API docs must be off by default"
+
 helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set masiService.enabled=true --set masiService.apiDocs.enabled=true \
   | grep -A1 'name: MASI_API_DOCS_ENABLED' | grep -q 'value: "true"' || fail "masi API docs switch does not reach the pod"
+
+# the write freeze (writeFreeze, around a store's upgrade: undoing it merges a snapshot back, losing whatever was written
+# after): every app that writes to a store at 0 replicas; the site, the games and masi's browser at their own counts; the
+# k6 PostSync Job skipped (it would fail against the stopped apps) and the hyperfoil load suspended - and NOTHING else
+# changed: an object missing from the render leaves the app OutOfSync for the freeze (Argo's prune is off). The render
+# turns on every optional object of the chart's, so none can change unseen. The app-hooks ConfigMap hashes the rendered
+# hooks: its k6 line moves with the freeze, so the thaw's sync runs the k6 PostSync again (as it should)
+wf() { helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set vault.secretsEnabled=true \
+  --set admin.enabled=true --set chatService.enabled=true --set chessService.enabled=true \
+  --set smokeTest.enabled=true --set smokeTest.clientSecretName=t-k6 --set prometheus.enabled=true --set alerts.enabled=true \
+  --set app.ingress.enabled=true --set hyperfoil.enabled=true --set hyperfoil.clientSecretName=t-hf \
+  --set masiService.enabled=true --set masiService.replicas=2 --set masiService.browser.enabled=true \
+  --set masiService.browser.existingSecret=t-masi-browser --set app.replicas=2 \
+  --set 'games[0].name=g' --set 'games[0].path=g' --set 'games[0].image.repository=r' --set 'games[0].image.tag=t' --set 'games[0].replicas=3' \
+  --set 'games[1].name=h' --set 'games[1].path=h' --set 'games[1].image.repository=r' --set 'games[1].image.tag=t' "$@"; }
+# "<name> <replicas>" of every Deployment
+reps() { echo "$1" | awk '/^---/ { d = 0; n = "" } /^kind: Deployment$/ { d = 1 } d && /^  name: / && n == "" { n = $2 } d && /^  replicas: / { print n, $2 }' | sort | tr '\n' ' '; }
+# "<name> <suspend>" of every CronJob (none written: "-")
+susp() { echo "$1" | awk '/^---/ { if (c) print n, s; c = 0; n = ""; s = "-" } /^kind: CronJob$/ { c = 1 } c && /^  name: / && n == "" { n = $2 }
+  c && /^  suspend: / { s = $2 } END { if (c) print n, s }' | sort | tr '\n' ' '; }
+# the render without the k6 Job's document, every Deployment's replicas, the hooks' k6 hash and the freeze's suspend
+# (each checked on its own above)
+norm() { echo "$1" | awk '/^---/ { if (doc !~ /\nkind: Job\n/ || doc !~ /\n  name: t-schnappy-k6-smoke\n/) printf "%s", doc; doc = "" }
+  { doc = doc $0 "\n" } END { if (doc !~ /\nkind: Job\n/ || doc !~ /\n  name: t-schnappy-k6-smoke\n/) printf "%s", doc }' \
+  | sed -e 's/^  replicas: .*/  replicas: -/' -e 's/^\(  k6-postsync-job.yaml: \).*/\1-/' \
+    -e '/^  # the write freeze: no load against the stopped apps$/d' -e '/^  suspend: true$/d'; }
+FROZEN="t-schnappy-admin 0 t-schnappy-chat 0 t-schnappy-chess 0 t-schnappy-g 3 t-schnappy-h 1 t-schnappy-masi 0 t-schnappy-masi-browser 1 t-schnappy-monitor 0 t-schnappy-site 1 "
+THAWED="t-schnappy-admin 1 t-schnappy-chat 1 t-schnappy-chess 1 t-schnappy-g 3 t-schnappy-h 1 t-schnappy-masi 2 t-schnappy-masi-browser 1 t-schnappy-monitor 2 t-schnappy-site 1 "
+frozen=$(wf --set writeFreeze=true) || fail "the apps chart did not render with writeFreeze"
+thawed=$(wf) || fail "the apps chart did not render"
+[ "$(reps "$frozen")" = "$FROZEN" ] || fail "writeFreeze: the writers not all at 0, or the site, a game or the browser moved: $(reps "$frozen")"
+[ "$(reps "$thawed")" = "$THAWED" ] || fail "writeFreeze off: an app not at its own count: $(reps "$thawed")"
+# a string, as an Argo parameter or a quoted value gives it: "false" thaws, "true" freezes
+[ "$(reps "$(wf --set-string writeFreeze=false)")" = "$THAWED" ] || fail "writeFreeze \"false\" (a string) froze an app"
+[ "$(reps "$(wf --set-string writeFreeze=true)")" = "$FROZEN" ] || fail "writeFreeze \"true\" (a string) did not freeze"
+[ "$(susp "$frozen")" = "t-schnappy-hyperfoil-load true " ] || fail "writeFreeze: the hyperfoil load not suspended: $(susp "$frozen")"
+[ "$(susp "$thawed")" = "t-schnappy-hyperfoil-load - " ] || fail "writeFreeze off: the hyperfoil load's suspend written: $(susp "$thawed")"
+echo "$thawed" | grep -q '^  name: t-schnappy-k6-smoke$' || fail "the k6 smoke Job is missing without the freeze"
+echo "$frozen" | grep -q '^  name: t-schnappy-k6-smoke$' && fail "writeFreeze kept the k6 smoke Job"
+norm "$thawed" > .ci-out/wf-thawed.yaml
+norm "$frozen" > .ci-out/wf-frozen.yaml
+cmp -s .ci-out/wf-thawed.yaml .ci-out/wf-frozen.yaml \
+  || fail "writeFreeze changed more than the replicas, the k6 Job and the load's suspend: $(diff .ci-out/wf-thawed.yaml .ci-out/wf-frozen.yaml | grep '^[<>]' | head -6 | tr '\n' ' ')"
 # the browser image: Renovate moves it here (the upgrade cycle) and masi CI's sidecar (the app preset) - each a
 # tag@digest, so the two run the same release once both are merged (the hard pin to one digest went, 2026-11-21)
 

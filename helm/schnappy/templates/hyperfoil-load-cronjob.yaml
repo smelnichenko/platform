@@ -8,6 +8,10 @@ metadata:
     app.kubernetes.io/component: hyperfoil-load
 spec:
   schedule: {{ .Values.hyperfoil.load.schedule | quote }}
+  {{- if eq (.Values.writeFreeze | toString) "true" }}
+  # the write freeze: no load against the stopped apps
+  suspend: true
+  {{- end }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

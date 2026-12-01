@@ -14,7 +14,7 @@ metadata:
 spec:
   # N equal pods (plan 099): each scheduled run is claimed once per slot in the database, every writer meets at the
   # rows and identities it writes, and a Send is claimed once per package - any number of replicas is safe.
-  replicas: {{ .Values.masiService.replicas }}
+  replicas: {{ if eq (.Values.writeFreeze | toString) "true" }}0{{ else }}{{ .Values.masiService.replicas }}{{ end }}
   # Single node: recreate in place (maxSurge 0) so a roll never deadlocks on
   # CPU-request headroom. A brief blip per deploy is the accepted trade-off.
   strategy:
