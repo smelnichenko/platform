@@ -9,7 +9,7 @@ metadata:
     {{- include "schnappy.labels" $root | nindent 4 }}
     app.kubernetes.io/component: {{ .name }}
 spec:
-  replicas: {{ if $root.Values.writeFreeze }}0{{ else }}{{ .replicas | default $root.Values.gameDefaults.replicas }}{{ end }}
+  replicas: {{ .replicas | default $root.Values.gameDefaults.replicas }}
   selector:
     matchLabels:
       {{- include "schnappy.selectorLabels" $root | nindent 6 }}

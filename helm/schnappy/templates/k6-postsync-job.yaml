@@ -1,4 +1,4 @@
-{{- if and (eq (.Values.smokeTest.enabled | toString) "true") (not .Values.writeFreeze) }}
+{{- if and (eq (.Values.smokeTest.enabled | toString) "true") (ne (.Values.writeFreeze | toString) "true") }}
 apiVersion: batch/v1
 kind: Job
 metadata:
