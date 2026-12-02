@@ -38,6 +38,8 @@ steps:
       # the render checks' own checkers (mesh-selectors.py, velero-volumes.py) against fixtures: today's charts are right, a
       # checker broken to pass everything would stay green on them alone
       - sh .woodpecker/mesh-checkers-test.sh
+      # Hyperfoil's run scripts: each failure (Hyperfoil's, no report, the upload's) fails the job
+      - sh .woodpecker/hyperfoil-run-test.sh
       # the sonarqube setup hook's script, as rendered, against a stub SonarQube and Vault
       - sh .woodpecker/sonarqube-setup-script-test.sh
       # the Scylla schema, gateway patch and preview cleanup hooks' scripts, as rendered, against stub tools
