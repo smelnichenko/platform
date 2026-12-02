@@ -5,6 +5,8 @@
 # every request path (review of masi's production enable, 2026-10-18). Health stays open: the k6 smoke reads
 # /api/actuator/health/readiness from outside. Any source, any host - the LAN as well: nothing reads an actuator through
 # the gateway. The gateway judges the path the client sent (before a route rewrites it), so one prefix per API root.
+# A doubled slash (/api/masi//actuator/prometheus) passes these prefixes - Istio merges no slashes - and the services
+# close that form themselves: Spring Security's firewall refuses a raw // (seen 2026-12-02: 401/403, never the metrics).
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:

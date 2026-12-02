@@ -12,6 +12,20 @@ mkdir -p .ci-out
 # with a gateway sets them, so the helper does too (the guard itself is tested below with the ranges unset)
 mesh() { helm template t helm/schnappy-mesh/ --set gateway.enabled=true --set 'gatewayLanOnly.allowedCidrs={10.0.0.0/8}' "$@"; }
 lan='--set gatewayLanOnly.hosts={a.example}'
+# a LAN-only policy as Istio reads it: one DENY rule whose `to` names <key> alone and whose `from` is notRemoteIpBlocks
+# alone - remoteIpBlocks would deny the LAN instead, two rules would deny everyone (rules OR), notPaths the inverse
+lan_only_shape() {
+  python3 - "$1" "$2" <<'PY_SHAPE'
+import sys, yaml
+spec = yaml.safe_load(sys.argv[1])["spec"]
+rules, key = spec["rules"], sys.argv[2]
+ok = (spec["action"] == "DENY" and len(rules) == 1 and set(rules[0]) == {"to", "from"}
+      and len(rules[0]["to"]) == 1 and set(rules[0]["to"][0]["operation"]) == {key}
+      and len(rules[0]["from"]) == 1 and set(rules[0]["from"][0]["source"]) == {"notRemoteIpBlocks"})
+print("ok" if ok else rules)
+sys.exit(0 if ok else 1)
+PY_SHAPE
+}
 
 # shellcheck disable=SC2086
 policy=$(mesh $lan --show-only templates/gateway-lan-only.yaml)
@@ -19,6 +33,7 @@ echo "$policy" | grep -q '^  action: DENY$' || fail "LAN-only policy is not a DE
 echo "$policy" | grep -q '"a.example"$' || fail "LAN-only policy does not match the bare host"
 echo "$policy" | grep -q '"a.example:\*"$' || fail "LAN-only policy does not match host:port"
 echo "$policy" | grep -q '"10.0.0.0/8"$' || fail "LAN-only policy lost its allowed range"
+lan_only_shape "$policy" hosts || fail "LAN-only policy is not one DENY of its hosts from outside the allowed ranges"
 
 # shellcheck disable=SC2086
 gw=$(mesh $lan --show-only templates/gateway.yaml | awk '/^kind: Gateway$/ {g=1} g && /^  name:/ {print $2; exit}')
@@ -43,8 +58,39 @@ for p in /api /api/masi /api/chess /api/chat /api/admin; do
 done
 echo "$docs" | grep -q 'hosts:' && fail "docs policy is bound to hosts: it must deny the paths on every host"
 echo "$docs" | grep -q '"10.0.0.0/8"$' || fail "docs policy lost its allowed range"
+lan_only_shape "$docs" paths || fail "docs policy is not one DENY of its paths from outside the allowed ranges"
 err=$(mesh --set 'gatewayLanOnly.allowedCidrs=null' 2>&1 >/dev/null) && fail "docs prefixes without allowedCidrs rendered"
 echo "$err" | grep -q 'gatewayLanOnly.allowedCidrs must list' || fail "unexpected error: $err"
+
+# --- schnappy-mesh: listed paths are LAN-only on every host --------------------------------
+# the chart lists none (an environment's decision): nothing renders by default, nor with the gateway off
+err=$(mesh --show-only templates/gateway-paths-lan-only.yaml 2>&1 >/dev/null) && fail "paths policy rendered with no paths listed"
+echo "$err" | grep -q 'could not find template' || fail "unexpected error: $err"
+err=$(helm template t helm/schnappy-mesh/ --set 'gatewayLanOnly.paths={/x*}' --set 'gatewayLanOnly.allowedCidrs={10.0.0.0/8}' \
+  --show-only templates/gateway-paths-lan-only.yaml 2>&1 >/dev/null) && fail "paths policy rendered with the gateway disabled"
+echo "$err" | grep -q 'could not find template' || fail "unexpected error: $err"
+err=$(mesh --set apiRoots=null --set 'gatewayLanOnly.paths={/x*}' --set 'gatewayLanOnly.allowedCidrs=null' 2>&1 >/dev/null) \
+  && fail "paths without allowedCidrs rendered"
+echo "$err" | grep -q 'allowedCidrs must list at least one range when gatewayLanOnly.paths' || fail "unexpected error: $err"
+paths=$(mesh --set 'gatewayLanOnly.paths={/api/masi/mcp*}' --show-only templates/gateway-paths-lan-only.yaml)
+echo "$paths" | grep -q "gateway-name: $gw\$" || fail "paths policy does not select Gateway $gw"
+echo "$paths" | grep -q 'hosts:' && fail "paths policy is bound to hosts: it must deny the paths on every host"
+lan_only_shape "$paths" paths || fail "paths policy is not one DENY of its paths from outside the allowed ranges"
+# each request decided as Istio would - a listed path from outside the ranges denied; the same from inside, or another
+# path (another service's, a repository named mcp), answered
+python3 - "$paths" <<'PY_PATHS' || fail "paths policy decides a request wrongly"
+import ipaddress, sys, yaml
+rule = yaml.safe_load(sys.argv[1])["spec"]["rules"][0]
+pats, cidrs = rule["to"][0]["operation"]["paths"], rule["from"][0]["source"]["notRemoteIpBlocks"]
+m = lambda p: any(p.startswith(x[:-1]) if x.endswith("*") else p.endswith(x[1:]) if x.startswith("*") else p == x for x in pats)
+inside = lambda ip: any(ipaddress.ip_address(ip) in ipaddress.ip_network(c) for c in cidrs)
+want = {("/api/masi/mcp", "203.0.113.9"): True, ("/api/masi/mcp/", "192.0.2.7"): True,
+        ("/api/masi/mcp", "10.1.2.3"): False, ("/api/masi/jobs", "203.0.113.9"): False,
+        ("/api/mcp", "203.0.113.9"): False, ("/schnappy/mcp", "203.0.113.9"): False}
+bad = {k: w for k, w in want.items() if (m(k[0]) and not inside(k[1])) != w}
+print(bad or "ok")
+sys.exit(1 if bad else 0)
+PY_PATHS
 
 # --- schnappy-mesh: no actuator through the gateway but health --------------------------------
 act=$(mesh --show-only templates/gateway-actuator-deny.yaml)
