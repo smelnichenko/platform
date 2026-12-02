@@ -1,0 +1,32 @@
+{{- if and .Values.gateway.enabled .Values.gatewayLanOnly.paths }}
+{{- $fn := include "schnappy.fullname" . }}
+{{- if not .Values.gatewayLanOnly.allowedCidrs }}
+{{- fail "gatewayLanOnly.allowedCidrs must list at least one range when gatewayLanOnly.paths is set" }}
+{{- end }}
+# Paths that answer the LAN alone, on every host (gatewayLanOnly.paths): an endpoint with a login of its own whose
+# tokens should be worth nothing outside the home network. One DENY for the listed paths, any host, from any source
+# outside the allowed ranges - the shape of the docs rule beside it. No `ports:` (see gateway-lan-only.yaml).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ $fn }}-gateway-paths-lan-only
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: {{ $fn }}-gateway
+  action: DENY
+  rules:
+    - to:
+        - operation:
+            paths:
+              {{- range .Values.gatewayLanOnly.paths }}
+              - {{ . | quote }}
+              {{- end }}
+      from:
+        - source:
+            notRemoteIpBlocks:
+              {{- range $cidr := .Values.gatewayLanOnly.allowedCidrs }}
+              - {{ $cidr | quote }}
+              {{- end }}
+{{- end }}

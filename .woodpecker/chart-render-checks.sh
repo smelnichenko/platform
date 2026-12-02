@@ -46,6 +46,20 @@ echo "$docs" | grep -q '"10.0.0.0/8"$' || fail "docs policy lost its allowed ran
 err=$(mesh --set 'gatewayLanOnly.allowedCidrs=null' 2>&1 >/dev/null) && fail "docs prefixes without allowedCidrs rendered"
 echo "$err" | grep -q 'gatewayLanOnly.allowedCidrs must list' || fail "unexpected error: $err"
 
+# --- schnappy-mesh: listed paths are LAN-only on every host (masi's MCP endpoint) ------------
+paths=$(mesh --show-only templates/gateway-paths-lan-only.yaml)
+echo "$paths" | grep -q '^  action: DENY$' || fail "paths LAN-only policy is not a DENY"
+echo "$paths" | grep -q '"/api/masi/mcp\*"$' || fail "paths policy does not cover masi's MCP endpoint"
+echo "$paths" | grep -q '"\*/mcp"$' || fail "paths policy misses a doubled slash before mcp (its suffix)"
+echo "$paths" | grep -q 'hosts:' && fail "paths policy is bound to hosts: it must deny the paths on every host"
+echo "$paths" | grep -q '"10.0.0.0/8"$' || fail "paths policy lost its allowed range"
+echo "$paths" | grep -q "gateway-name: $gw\$" || fail "paths policy does not select Gateway $gw"
+err=$(mesh --set apiRoots=null --set 'gatewayLanOnly.allowedCidrs=null' 2>&1 >/dev/null) && fail "paths without allowedCidrs rendered"
+echo "$err" | grep -q 'allowedCidrs must list at least one range when gatewayLanOnly.paths' || fail "unexpected error: $err"
+err=$(mesh --set gatewayLanOnly.paths=null --show-only templates/gateway-paths-lan-only.yaml 2>&1 >/dev/null) \
+  && fail "paths policy rendered with no paths listed"
+echo "$err" | grep -q 'could not find template' || fail "unexpected error: $err"
+
 # --- schnappy-mesh: no actuator through the gateway but health --------------------------------
 act=$(mesh --show-only templates/gateway-actuator-deny.yaml)
 echo "$act" | grep -q '^  action: DENY$' || fail "actuator policy is not a DENY"
