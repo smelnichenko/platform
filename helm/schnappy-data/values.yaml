@@ -11,7 +11,6 @@ networkPolicies:
 # PostgreSQL
 postgres:
   enabled: true
-  image: postgres:17-alpine
   database: monitor
   username: monitor
   password: ""
