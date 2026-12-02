@@ -34,13 +34,15 @@ The k6 PostSync hook uses `hook-delete-policy: BeforeHookCreation`, so a failed 
 
 ## Common causes
 
-- **An image the registry no longer serves.** `ErrImagePull` / `ImagePullBackOff` with `401 Unauthorized` or `not found` in the pod events, until the Job's `activeDeadlineSeconds`. 2026-09-24: `quay.io/minio/mc` went private and `docker.io/minio/mc` disappeared; etcd-backup (`:latest`, so pulled on every run) failed hourly until it was set to `imagePullPolicy: IfNotPresent` on the copy the node had.
+- **An image the registry no longer serves.** `ErrImagePull` / `ImagePullBackOff` with `401 Unauthorized` or `not found` in the pod events, until the Job's `activeDeadlineSeconds`. 2026-09-24: `quay.io/minio/mc` went private and `docker.io/minio/mc` disappeared; etcd-backup (`:latest`, so pulled on every run) failed hourly until it was set to `imagePullPolicy: IfNotPresent` on the copy the node had. The hyperfoil load Job pulls
+  `git.pmon.dev/schnappy/hyperfoil:latest` on every run too (`Always`, our own registry): a Forgejo outage at 03:00 fails
+  it at its `activeDeadlineSeconds` (30 min), the pod in `ImagePullBackOff` until then.
 
 | Symptom in logs | Cause |
 |---|---|
 | smoke test: checks failed / threshold breached, non-2xx | app endpoint returning errors — check that workload's pods/logs first |
 | `403` / `401` from the smoke run | missing RBAC or Keycloak permission for the smoke SA |
-| `ErrImagePull` / `ImagePullBackOff` (in pods) | bad tag or registry/NetworkPolicy egress blocked |
+| `ErrImagePull` / `ImagePullBackOff` (in pods) | bad tag, or the registry unreachable from the node (the kubelet pulls on the host's network: no NetworkPolicy applies) |
 | `OOMKilled` (in `describe pod`) | Job memory limit too low |
 | etcd-backup: backup-store connection refused | Pi backup-store VIP down — see node-reboot/DR docs |
 | restore-check-age: `<pi> STALE` or `last-success missing` | that Pi's restore check failed or did not run - the log above it shows its last-report (which part: POSTGRES, ETCD, TIER0, and why) |

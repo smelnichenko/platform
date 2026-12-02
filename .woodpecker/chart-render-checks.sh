@@ -699,6 +699,10 @@ PY_HOOK_SIDECARS
 # Hyperfoil's ended with "|| true" - the Hyperfoil Job succeeded whatever its run did)
 ! grep -rn 'quitquitquit' helm/*/templates/ | grep -v '^\S*:[0-9]*: *#' \
   || fail "a template still calls quitquitquit (said above): a native sidecar stops with its Job"
+# and its scripts end no step in "|| true": the nightly load's uploads failed every run from 2026-09-24 (rclone missing
+# from the cached image) while the Job went Complete - Hyperfoil's exit status and the uploads' are the run's
+! grep -n '|| true' helm/schnappy/templates/hyperfoil-*-configmap.yaml \
+  || fail "a Hyperfoil script ignores a step's failure (said above)"
 helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set hyperfoil.enabled=true > .ci-out/jobs-hf.yaml \
   || fail "schnappy with Hyperfoil did not render"
 helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --set clickhouse.password=x --set vault.secretsEnabled=true \
@@ -760,12 +764,14 @@ PY_JOB_DIGESTS
 # to that server by a check of its own: ScyllaDB's (the schema Job's cqlsh at the ScyllaCluster's version - the operator
 # runs it by tag; scylla-version-check.sh), Kafka's tools (apache/kafka at strimzi.kafkaVersion - kafka-backup.yaml
 # refuses another tag) and ClickHouse's (clickhouse.image, the StatefulSet's - clickhouse-config-start.sh holds CI's
-# step image to it by string). And hyperfoil's, our own build its CD pushes as latest (hyperfoil's .woodpecker/cd.yaml)
+# step image to it by string). And hyperfoil's, our own build its CD pushes as latest (hyperfoil's .woodpecker/cd.yaml),
+# held to its newest build by imagePullPolicy Always: unset, a CronJob keeps the default it got at creation (IfNotPresent
+# under a pinned tag) and each run took the node's cached older build (production's hyperfoil-load, until 2026-12-02)
 helm template t helm/schnappy-test/ --set smokeTest.enabled=true > .ci-out/jobs-st.yaml \
   || fail "schnappy-test with its smoke CronJob did not render"
 python3 - $sel-app.yaml $sel-data.yaml $sel-obs.yaml $sel-sq.yaml .ci-out/jobs-hf.yaml .ci-out/jobs-chb.yaml .ci-out/jobs-kb.yaml \
   .ci-out/jobs-st.yaml <<'PY_JOB_RENDERED' \
-  || fail "a Job's or CronJob's image, as it renders, by tag alone (said above)"
+  || fail "a Job's or CronJob's image, as it renders, by tag alone, or hyperfoil's not pulled every run (said above)"
 import re, sys, yaml
 bad, seen = [], set()
 for p in sys.argv[1:]:
@@ -785,8 +791,12 @@ for p in sys.argv[1:]:
             seen.add(d["metadata"]["name"])
             for c in (t["spec"].get("initContainers") or []) + (t["spec"].get("containers") or []):
                 img = str(c.get("image", ""))
-                if re.match(r"(scylladb/scylla|apache/kafka|clickhouse/clickhouse-server):[0-9][0-9.]*(-alpine)?$", img) \
-                        or img == "git.pmon.dev/schnappy/hyperfoil:latest":
+                if re.match(r"(scylladb/scylla|apache/kafka|clickhouse/clickhouse-server):[0-9][0-9.]*(-alpine)?$", img):
+                    continue
+                if img == "git.pmon.dev/schnappy/hyperfoil:latest":
+                    if c.get("imagePullPolicy") != "Always":
+                        bad.append("%s %s, container %s: %s without imagePullPolicy Always" % (
+                            d["kind"], d["metadata"]["name"], c.get("name"), img))
                     continue
                 if not re.search(r"@sha256:[0-9a-f]{64}$", img):
                     bad.append("%s %s, container %s: %s" % (d["kind"], d["metadata"]["name"], c.get("name"), c.get("image")))

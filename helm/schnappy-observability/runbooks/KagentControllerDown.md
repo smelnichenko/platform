@@ -28,7 +28,7 @@ kubectl -n kagent describe deploy kagent-controller | tail -30
 | `No database connection` / `dial tcp ...:5432` | bundled `kagent-postgresql` is down — `kubectl -n kagent get pods \| grep postgres` |
 | `CreateContainerConfigError` | the `kagent-anthropic` ESO Secret is missing — `kubectl -n kagent get es,secret` |
 | `Pending` / `Unschedulable` | single-node CPU-request pressure — `kubectl -n kagent describe pod <pod>` |
-| `ImagePullBackOff` | `cr.kagent.dev` unreachable or a bad tag — check the egress NetworkPolicy / registry |
+| `ImagePullBackOff` | `cr.kagent.dev` unreachable from the node or a bad tag (the kubelet pulls on the host's network: no NetworkPolicy applies) |
 
 ## Fix
 
