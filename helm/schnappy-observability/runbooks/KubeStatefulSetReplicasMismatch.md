@@ -30,7 +30,7 @@ kubectl -n $NS logs $POD --tail=120
 | Disk full on the data volume | PVC at capacity — cross-check **PVCUsageCritical**, expand the PVC |
 | `CrashLoopBackOff` | bad config, corrupt data dir, or failed schema migration — read logs |
 | `0/1 ready`, process up | readiness gate unmet (init/bootstrap not complete) |
-| `ImagePullBackOff` | bad tag or registry unreachable — check NetworkPolicy egress |
+| `ImagePullBackOff` | bad tag or registry unreachable from the node (the kubelet pulls on the host's network: no NetworkPolicy applies) |
 | ScyllaDB | operator-driven — check the **ScyllaCluster CR** + **scylla-operator logs**, not `kubectl rollout` |
 
 Single-node cluster (`ten`): "reschedule elsewhere" is never an option, so a node-level resource or volume problem is a cluster problem. CNPG Postgres is **not** a StatefulSet — ignore it here.

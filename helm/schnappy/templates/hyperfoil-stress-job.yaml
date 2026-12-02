@@ -50,6 +50,7 @@ data:
           containers:
             - name: hyperfoil
               image: {{ .Values.hyperfoil.image }}
+              imagePullPolicy: Always  # :latest, as the load CronJob (chart-render-checks.sh holds both)
               command: ['/benchmarks/run.sh']
               resources:
                 requests: { cpu: 500m, memory: 1Gi }

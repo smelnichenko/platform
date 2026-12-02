@@ -13,11 +13,17 @@ spec:
   suspend: true
   {{- end }}
   concurrencyPolicy: Forbid
+  # a night missed (the controller down at 03:00) is skipped, never run hours late against production in the day
+  startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       backoffLimit: 0
+      # a run takes ~4 min: past 30 the Job fails (KubeJobFailed) - an image it cannot pull (the registry down) never
+      # fails its pod, which would wait in ImagePullBackOff, start whenever the registry came back and hold the next
+      # night off (Forbid)
+      activeDeadlineSeconds: 1800
       ttlSecondsAfterFinished: 86400
       template:
         metadata:

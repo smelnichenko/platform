@@ -49,7 +49,9 @@ data:
     awk -v token="$ACCESS_TOKEN" '{gsub(/__TOKEN__/, token); print}' /tmp/benchmark.yaml > /tmp/benchmark2.yaml
     mv /tmp/benchmark2.yaml /tmp/benchmark.yaml
 
-    /deployment/bin/run.sh -o /tmp/report /tmp/benchmark.yaml || true
+    # the Job's status is the run's: Hyperfoil's exit status, and a report not written or not uploaded fails it too
+    rc=0
+    /deployment/bin/run.sh -o /tmp/report /tmp/benchmark.yaml || rc=$?
 
     echo "=== HYPERFOIL RESULTS ==="
     # Hyperfoil -o writes a single HTML file, not a directory
@@ -60,6 +62,8 @@ data:
     elif [ -f /tmp/report/index.html ]; then
       mv /tmp/report /tmp/report-dir
       echo "Report generated successfully (directory)"
+    else
+      echo "ERROR: Hyperfoil wrote no report"; rc=1
     fi
 
     # Upload report to s3gw
@@ -71,7 +75,7 @@ data:
 
       REPORT_DIR="load/$(date -u +%Y-%m-%d_%H%M%S)"
       echo "Uploading report to s3/hyperfoil-reports/${REPORT_DIR}/"
-      rclone copy /tmp/report-dir "s3:hyperfoil-reports/${REPORT_DIR}"
+      rclone copy /tmp/report-dir "s3:hyperfoil-reports/${REPORT_DIR}" || { echo "ERROR: the report's upload failed"; rc=1; }
 
       # Generate index page listing all reports
       echo "Generating index page..."
@@ -87,13 +91,14 @@ data:
         done
         echo '</table></body></html>'
       } > /tmp/index.html
-      rclone copyto /tmp/index.html s3:hyperfoil-reports/index.html
+      rclone copyto /tmp/index.html s3:hyperfoil-reports/index.html || { echo "ERROR: the index's upload failed"; rc=1; }
       echo ""
       echo "============================================"
       echo "Report: ${REPORTS_URL}/${REPORT_DIR}/index.html"
       echo "All:    ${REPORTS_URL}/"
       echo "============================================"
     fi
+    exit "$rc"
 
   load-test.hf.yaml: |
     name: schnappy-load
