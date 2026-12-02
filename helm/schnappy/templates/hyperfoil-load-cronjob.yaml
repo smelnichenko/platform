@@ -43,6 +43,10 @@ spec:
           containers:
             - name: hyperfoil
               image: {{ .Values.hyperfoil.image }}
+              # :latest, which hyperfoil's CD moves: pulled every run. Unset, the field keeps the default it got when the
+              # CronJob was created - IfNotPresent under a pinned tag, kept when the tag became :latest, so each run took
+              # ten's cached copy of an older build
+              imagePullPolicy: Always
               command: ['/benchmarks/run.sh']
               resources:
                 requests: { cpu: 500m, memory: 256Mi }
