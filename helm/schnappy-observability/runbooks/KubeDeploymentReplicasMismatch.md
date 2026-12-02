@@ -30,7 +30,7 @@ kubectl -n $NS get pods | grep "$NAME-"      # CrashLoop / ImagePullBackOff / Pe
 | Symptom | Cause |
 |---|---|
 | New pods `CrashLoopBackOff` | bad code/config in last deploy — `kubectl logs --previous`, fix & re-deploy via CD |
-| `ImagePullBackOff` on new tag | CD pushed a missing/broken image — check Woodpecker/Kaniko build, confirm tag in registry |
+| `ImagePullBackOff` on new tag | CD pushed a missing/broken image — check the Woodpecker image build (BuildKit), confirm tag in registry |
 | Pods `Running` but never `Ready` | failing readiness probe (slow start, DB/dep down, mTLS) |
 | Pods `Pending` | unschedulable: node out of CPU/mem, quota, or volume not binding |
 | Rollout blocked, old pods stay | PodDisruptionBudget won't allow eviction |

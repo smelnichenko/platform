@@ -32,7 +32,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 |---|---|
 | ansible-lint failure | rule violation in a playbook |
 | Gradle test failure | broken unit test or new dependency conflict |
-| Kaniko build failure | base image pull issue, Dockerfile syntax, or registry credentials |
+| Image build failure (rootless BuildKit, ci-tools' `buildkit` image) | base image pull issue, Dockerfile syntax, or registry credentials; a build step whose pod never starts (CreateContainerError, or pending until the pipeline's timeout) - the node lacks the `ci-buildkit` AppArmor or seccomp profile: ops' `task deploy:node-config` |
 | SonarQube quality gate | code coverage / smell threshold breached |
 | Dep-check failure (`depcheck`, nightly) | high CVE in a dependency that just published — review NVD |
 | `pitest` failure (nightly) | mutation score under the app's threshold, or a test that only fails under PIT — its report is in the step log |
