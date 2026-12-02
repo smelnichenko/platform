@@ -4,8 +4,10 @@
 {{- fail "gatewayLanOnly.allowedCidrs must list at least one range when gatewayLanOnly.paths is set" }}
 {{- end }}
 # Paths that answer the LAN alone, on every host (gatewayLanOnly.paths): an endpoint with a login of its own whose
-# tokens should be worth nothing outside the home network. One DENY for the listed paths, any host, from any source
+# tokens should not reach it from outside the home network. One DENY for the listed paths, any host, from any source
 # outside the allowed ranges - the shape of the docs rule beside it. No `ports:` (see gateway-lan-only.yaml).
+# A path taken off: its LAN-only probe URL first (LanOnlyHostReachable), then the path; with none left this object
+# stops rendering but stays live - the mesh apps never prune - so it is deleted by hand.
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:

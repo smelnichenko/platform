@@ -80,14 +80,11 @@ jwt:
 gatewayLanOnly:
   hosts: []
   allowedCidrs: []
-  # Paths, on every host, served only to clients inside allowedCidrs (gateway-paths-lan-only.yaml), as Istio matches
-  # them: exact, a prefix (x*) or a suffix (*x). masi's MCP endpoint, LAN-only for now (decided 2026-12-02): a token of
-  # its Keycloak client is worth nothing outside the home network. Its prefix, and its last segment as a suffix - the
-  # gateway passes a doubled slash as written (/api/masi//mcp reached masi past the docs rule, 2026-12-02), so the
-  # prefix alone would miss it.
-  paths:
-    - /api/masi/mcp*
-    - "*/mcp"
+  # Paths, on every host, served only to clients inside allowedCidrs (gateway-paths-lan-only.yaml): exact, a prefix
+  # (x*) or a suffix (*x), matched on the path as Istio normalizes it - a letter's %-escape decoded, ./ and ../
+  # resolved, a backslash made a slash, the query left out, case kept - but with a doubled slash kept as sent (Istio
+  # merges no slashes). An environment's own decision, in its values (production: infra's schnappy-infra-mesh).
+  paths: []
 
 # Every service's API root at the gateway. Under each: the OpenAPI document and Swagger UI answer LAN callers only
 # (gateway-docs-lan-only.yaml, every service ships springdoc), and the actuator answers nobody but its health

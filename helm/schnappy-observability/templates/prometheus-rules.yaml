@@ -569,8 +569,8 @@ spec:
             severity: critical
           annotations:
             runbook_url: "https://runbooks.pmon.dev/LanOnlyHostReachable"
-            summary: "LAN-only host {{ "{{" }} $labels.instance {{ "}}" }} is not refusing outside callers"
-            description: "A pod (outside the allowed ranges) did not get 403 from the gateway for 5m. Alertmanager, Prometheus, Hubble, reports or runbooks may be answering the internet."
+            summary: "LAN-only URL {{ "{{" }} $labels.instance {{ "}}" }} is not refusing outside callers"
+            description: "A pod (outside the allowed ranges) did not get 403 from the gateway for 5m. A LAN-only host (Alertmanager, Prometheus, Hubble, reports, runbooks) or path (the API docs, masi's MCP endpoint) may be answering the internet."
 {{- end }}
 
     - name: infra-public-urls
