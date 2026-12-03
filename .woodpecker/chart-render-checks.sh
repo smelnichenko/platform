@@ -310,17 +310,18 @@ echo "$err" | grep -q 'fluentbit.readFromHead needs fluentbit.stateHostPath' || 
 # evicted every pod's logs from the buffer): their files left out by the tail input's Exclude_Path - both pods' files
 # (main containers and sidecars), only theirs, in the release's namespace - and no filter on the kubernetes metadata
 # (empty while the API is unreachable, such a filter lets all through)
-fbep=$(fbtail | sed -n 's/^ *Exclude_Path *//p')
+# an explicit namespace: without one helm takes the CI pod's own (woodpecker), not default
+fbep=$(fbtail --namespace t-ns | sed -n 's/^ *Exclude_Path *//p')
 printf '%s\n' "$fbep" | python3 -c '
 import fnmatch, sys
 pats = sys.stdin.read().strip().split(",")
 h = "0123456789abcdef" * 4
 d = "/var/log/containers/"
-out = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-0_default_clickhouse", "t-schnappy-clickhouse-0_default_istio-proxy",
-       "t-schnappy-fluentbit-kqx4n_default_fluent-bit", "t-schnappy-fluentbit-kqx4n_default_istio-proxy")]
-kept = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-backup-29937735-pz9d9_default_clickhouse-backup",
-        "t-schnappy-clickhouse-backup-prune-29937720-fwfff_default_istio-proxy", "t-schnappy-clickhouse-init-4rnkm_default_init",
-        "t-schnappy-masi-659f7575bf-5gtqz_default_masi", "other-clickhouse-0_default_clickhouse", "t-schnappy-clickhouse-0_other_clickhouse")]
+out = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-0_t-ns_clickhouse", "t-schnappy-clickhouse-0_t-ns_istio-proxy",
+       "t-schnappy-fluentbit-kqx4n_t-ns_fluent-bit", "t-schnappy-fluentbit-kqx4n_t-ns_istio-proxy")]
+kept = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-backup-29937735-pz9d9_t-ns_clickhouse-backup",
+        "t-schnappy-clickhouse-backup-prune-29937720-fwfff_t-ns_istio-proxy", "t-schnappy-clickhouse-init-4rnkm_t-ns_init",
+        "t-schnappy-masi-659f7575bf-5gtqz_t-ns_masi", "other-clickhouse-0_t-ns_clickhouse", "t-schnappy-clickhouse-0_other_clickhouse")]
 bad = [f for f in out if not any(fnmatch.fnmatchcase(f, p) for p in pats)] + [f for f in kept if any(fnmatch.fnmatchcase(f, p) for p in pats)]
 sys.exit("wrongly read or left out: %s (Exclude_Path %s)" % (bad, pats) if bad else 0)' \
   || fail "Fluent Bit's Exclude_Path does not leave out exactly ClickHouse's and fluent-bit's pods' files"
