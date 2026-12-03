@@ -31,35 +31,35 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/FluentbitDown"
             summary: "Fluent-bit {{ "{{" }} $labels.pod {{ "}}" }} is down"
         {{- if and (eq (.Values.fluentbit.enabled | toString) "true") (eq (.Values.clickhouse.enabled | toString) "true") }}
+        {{- $ingest := printf "reporter=%q, source_workload_namespace=%q, source_workload=%q, destination_service_name=%q"
+              "source" $ns (printf "%s-fluentbit" $fn) (include "schnappy.clickhouse.serviceName" .) }}
         # none of fluent-bit's inserts answered 2xx: the 10m rate at 0, held 15m - the last good insert 25+ min back.
         # 2026-12-03 logs.podlogs did not load after ten's panic: clickhouse-0 stayed Ready (its probe pings) and
-        # fluent-bit's pods too, inserts got 500 and nothing fired for 78 min. Read from the sender (reporter source): a
-        # stopped server shows as 503 UH with no destination workload; the series gone is a stop too (or vector(0)). A
-        # partial refusal (some 2xx beside failures) is LogIngestPartlyRefused's. 15 days back it held twice: 12-01 for
-        # 7 min (under the hold: plan 132's volume move), 12-03 14:34-15:42 UTC.
+        # fluent-bit's pods too, inserts got 500 and nothing about it fired for 78 min. Read from the sender (reporter
+        # source): a stopped server shows as 503 UH with no destination workload; the series gone is a stop too (or
+        # vector(0)). A partial refusal (some 2xx beside failures) is LogIngestPartlyRefused's. 15 days back it held
+        # twice: 12-01 for 7 min (under the hold: plan 132's volume move), 12-03 14:34-15:42 UTC.
         - alert: LogIngestStopped
           expr: >-
-            (sum(rate(istio_requests_total{reporter="source", source_workload_namespace="{{ $ns }}",
-            source_workload="{{ $fn }}-fluentbit", destination_service_name="{{ include "schnappy.clickhouse.serviceName" . }}",
-            response_code=~"2.."}[10m])) or vector(0)) == 0
+            (sum(rate(istio_requests_total{ {{- $ingest }}, response_code=~"2.."}[10m])) or vector(0)) == 0
           for: 15m
           labels:
             severity: critical
           annotations:
             runbook_url: "https://runbooks.pmon.dev/LogIngestStopped"
             summary: "No pod log has reached ClickHouse for 25 minutes"
-            description: "None of fluent-bit's inserts answered 2xx, from Istio's metrics on fluent-bit's sidecar. Their series gone reads as a stop too: if logs do reach ClickHouse, the metrics broke (the sidecar, its scrape, port 8123's name)."
+            description: >-
+              None of fluent-bit's inserts answered 2xx, from Istio's metrics on fluent-bit's sidecar. Their series gone
+              reads as a stop too: if logs do reach ClickHouse, the metrics broke (the sidecar, its scrape, port 8123's
+              name).
         # most of fluent-bit's inserts refused while some still land (too many parts, a memory limit, a backlog drain):
         # the buffer fills and evicts all the same, and LogIngestStopped is silent while any 2xx lands. 15 days back the
         # share passed half three times, for 10 min at most (after the 11-23 reboot, at 12-03's outage's edges).
         - alert: LogIngestPartlyRefused
           expr: >-
-            (sum(rate(istio_requests_total{reporter="source", source_workload_namespace="{{ $ns }}",
-              source_workload="{{ $fn }}-fluentbit", destination_service_name="{{ include "schnappy.clickhouse.serviceName" . }}", response_code!~"2.."}[10m]))
-              / sum(rate(istio_requests_total{reporter="source", source_workload_namespace="{{ $ns }}",
-              source_workload="{{ $fn }}-fluentbit", destination_service_name="{{ include "schnappy.clickhouse.serviceName" . }}"}[10m])) > 0.5)
-            and (sum(rate(istio_requests_total{reporter="source", source_workload_namespace="{{ $ns }}",
-              source_workload="{{ $fn }}-fluentbit", destination_service_name="{{ include "schnappy.clickhouse.serviceName" . }}", response_code=~"2.."}[10m])) > 0)
+            (sum(rate(istio_requests_total{ {{- $ingest }}, response_code!~"2.."}[10m]))
+              / sum(rate(istio_requests_total{ {{- $ingest }}}[10m])) > 0.5)
+            and (sum(rate(istio_requests_total{ {{- $ingest }}, response_code=~"2.."}[10m])) > 0)
           for: 30m
           labels:
             severity: warning

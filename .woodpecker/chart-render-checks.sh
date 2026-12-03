@@ -307,35 +307,25 @@ fbtail | grep -Eqi 'Read_from_Head' && fail "Fluent Bit reads from the head with
 err=$(fbobs --set fluentbit.readFromHead=true 2>&1 >/dev/null) && fail "readFromHead without stateHostPath rendered"
 echo "$err" | grep -q 'fluentbit.readFromHead needs fluentbit.stateHostPath' || fail "unexpected error: $err"
 # nothing of ClickHouse's pod or fluent-bit's goes into ClickHouse (2026-12-03 their flood, while it refused inserts,
-# evicted every pod's logs from the buffer), by pod name - those two pods alone (ClickHouse's backup and init Jobs still
-# ship) - and keyed on the field the modify filter makes, after it: the kubernetes map is gone by then (the old
-# $kubernetes['container_name'] key never matched)
-fbconf=$(fbobs --show-only templates/fluentbit-configmap.yaml)
-# the [FILTER] blocks in order: the one grep block on kube.* that excludes by pod, after the modify block making `pod`
-fbre=$(printf '%s\n' "$fbconf" | python3 -c '
-import re, sys
-blocks, cur = [], None
-for line in sys.stdin:
-    t = line.strip()
-    if t.startswith("["):
-        cur = {"kind": t, "keys": []}; blocks.append(cur)
-    elif cur is not None and t and not t.startswith("#"):
-        k, _, v = t.partition(" "); cur["keys"].append((k.lower(), v.strip()))
-def get(b, k): return [v for kk, v in b["keys"] if kk == k]
-f = [b for b in blocks if b["kind"] == "[FILTER]"]
-ren = [i for i, b in enumerate(f) if get(b, "name") == ["modify"] and any(re.fullmatch(r"k8s_pod_name\s+pod", v) for v in get(b, "rename"))]
-exc = [(i, v[4:].strip()) for i, b in enumerate(f) if get(b, "name") == ["grep"] and get(b, "match") == ["kube.*"]
-       for v in get(b, "exclude") if v.startswith("pod ")]
-if len(ren) != 1 or len(exc) != 1 or exc[0][0] < ren[0]:
-    sys.exit("rename blocks %s, kube.* grep blocks excluding by pod %s" % (ren, exc))
-print(exc[0][1])') || fail "Fluent Bit's exclusion of ClickHouse's and fluent-bit's pods is not one kube.* grep block after the rename that makes its field: $fbre"
-for p in t-schnappy-clickhouse-0 t-schnappy-fluentbit-kqx4n; do
-  echo "$p" | grep -Eq "$fbre" || fail "Fluent Bit's exclusion ($fbre) lets $p's lines into ClickHouse"
-done
-for p in t-schnappy-clickhouse-backup-29937735-pz9d9 t-schnappy-clickhouse-backup-prune-29937720-fwfff \
-  t-schnappy-clickhouse-init-4rnkm t-schnappy-masi-659f7575bf-5gtqz other-clickhouse-0; do
-  echo "$p" | grep -Eq "$fbre" && fail "Fluent Bit's exclusion ($fbre) drops $p's lines"
-done
+# evicted every pod's logs from the buffer): their files left out by the tail input's Exclude_Path - both pods' files
+# (main containers and sidecars), only theirs, in the release's namespace - and no filter on the kubernetes metadata
+# (empty while the API is unreachable, such a filter lets all through)
+fbep=$(fbtail | sed -n 's/^ *Exclude_Path *//p')
+printf '%s\n' "$fbep" | python3 -c '
+import fnmatch, sys
+pats = sys.stdin.read().strip().split(",")
+h = "0123456789abcdef" * 4
+d = "/var/log/containers/"
+out = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-0_default_clickhouse", "t-schnappy-clickhouse-0_default_istio-proxy",
+       "t-schnappy-fluentbit-kqx4n_default_fluent-bit", "t-schnappy-fluentbit-kqx4n_default_istio-proxy")]
+kept = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-backup-29937735-pz9d9_default_clickhouse-backup",
+        "t-schnappy-clickhouse-backup-prune-29937720-fwfff_default_istio-proxy", "t-schnappy-clickhouse-init-4rnkm_default_init",
+        "t-schnappy-masi-659f7575bf-5gtqz_default_masi", "other-clickhouse-0_default_clickhouse", "t-schnappy-clickhouse-0_other_clickhouse")]
+bad = [f for f in out if not any(fnmatch.fnmatchcase(f, p) for p in pats)] + [f for f in kept if any(fnmatch.fnmatchcase(f, p) for p in pats)]
+sys.exit("wrongly read or left out: %s (Exclude_Path %s)" % (bad, pats) if bad else 0)' \
+  || fail "Fluent Bit's Exclude_Path does not leave out exactly ClickHouse's and fluent-bit's pods' files"
+fbobs --show-only templates/fluentbit-configmap.yaml | grep -Eq '^ +Exclude +.*(clickhouse|fluent-?bit)' \
+  && fail "Fluent Bit filters its own and ClickHouse's lines by metadata again - Exclude_Path is the one that holds without it"
 
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -

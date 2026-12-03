@@ -10,15 +10,19 @@ still answered 2xx, read from Istio's request metrics on the sender's side. A fu
 
 ## Impact
 
-The refused chunks stay in fluent-bit's disk buffer on ten (`/var/lib/fluent-bit`, 512M) and are retried; while more
-come in than land, the buffer grows, and once full it evicts the oldest chunks - those logs are lost.
+Chunks refused with a 5xx stay in fluent-bit's disk buffer on ten (`/var/lib/fluent-bit`, 512M) and are retried;
+while more come in than land, the buffer grows, and once full it evicts the oldest chunks - those logs are lost.
+Chunks refused with a 4xx are dropped at once, never retried.
 
 ## First steps
 
 ```bash
-# what ClickHouse answers the refused inserts
-kubectl -n schnappy-infra logs ds/schnappy-fluentbit -c fluent-bit --since=10m | grep -E 'error|HTTP status' | tail -5
-# ClickHouse's own reason
+# the answers, as the alert reads them (Prometheus)
+sum by (response_code, response_flags) (rate(istio_requests_total{reporter="source",
+  source_workload="schnappy-fluentbit", destination_service_name="schnappy-clickhouse"}[10m]))
+# ClickHouse's reason: fluent-bit prints it on the line after the status
+kubectl -n schnappy-infra logs ds/schnappy-fluentbit -c fluent-bit --since=10m | grep -A1 'HTTP status' | tail -4
+# ClickHouse's own error log
 kubectl -n schnappy-infra exec schnappy-clickhouse-0 -c clickhouse -- clickhouse-client -q \
   "SELECT event_time, substring(message, 1, 200) FROM system.text_log WHERE level = 'Error' ORDER BY event_time DESC LIMIT 5"
 # how full the buffer is

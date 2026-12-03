@@ -10,7 +10,9 @@ helm template t helm/schnappy/ --namespace schnappy-production --set site.dnsRes
   | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$out/rendered-rules.yaml"
 grep -q '^groups:' "$out/rendered-rules.yaml" || { echo "rendered rules have no groups" >&2; exit 1; }
 grep -q 'alert: MasiBudgetDay' "$out/rendered-rules.yaml" || { echo "masi group not rendered" >&2; exit 1; }
-# the cluster-wide rules (schnappy-observability), as the infra namespace renders them
+# the cluster-wide rules (schnappy-observability), as the infra namespace renders them - ClickHouse and fluent-bit on
+# for the log-ingest rules; Vault and the backup store's addresses because ClickHouse's other templates fail without
+# them (they change no rule)
 helm template t helm/schnappy-observability/ --namespace schnappy-infra \
   --set prometheus.enabled=true --set alertmanager.enabled=true --set nodeExporter.enabled=true --set smartctl.enabled=true \
   --set clickhouse.backup.enabled=true --set clickhouse.backup.endpoint=http://192.168.11.5:9000 \
