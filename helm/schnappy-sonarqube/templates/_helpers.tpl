@@ -64,20 +64,10 @@ app.kubernetes.io/component: sonarqube
 {{- end }}
 {{- end }}
 
-{{/* ========== SonarQube PostgreSQL ========== */}}
+{{/* ========== SonarQube's database (CNPG) ========== */}}
 
-{{- define "schnappy.sonarqube.postgres.labels" -}}
-{{ include "schnappy.labels" . }}
-app.kubernetes.io/component: sonarqube-postgres
-{{- end }}
-
-{{- define "schnappy.sonarqube.postgres.selectorLabels" -}}
-{{ include "schnappy.selectorLabels" . }}
-app.kubernetes.io/component: sonarqube-postgres
-{{- end }}
-
-{{/* the CNPG cluster's resources: a component of their own - never the old StatefulSet's selector labels (its Service
-and network policy would take CNPG's pods if labels were ever inherited) */}}
+{{/* the CNPG cluster's resources: a component of their own - never SonarQube's selector labels (its Service and network
+policy would take the database's pods if labels were ever inherited) */}}
 {{- define "schnappy.sonarqube.cnpg.labels" -}}
 {{ include "schnappy.labels" . }}
 app.kubernetes.io/component: sonarqube-pg
@@ -87,19 +77,7 @@ app.kubernetes.io/component: sonarqube-pg
 {{- printf "%s-sonarqube-pg" (include "schnappy.fullname" .) }}
 {{- end }}
 
-{{/* the database SonarQube connects to: CNPG's read-write service, or the StatefulSet's */}}
+{{/* the database SonarQube connects to: its CNPG cluster's read-write service - the only database it has */}}
 {{- define "schnappy.sonarqube.database.host" -}}
-{{- if eq .Values.sonarqube.database "cnpg" }}
-{{- if not (eq (.Values.sonarqube.cnpg.enabled | toString) "true") }}{{ fail "sonarqube.database: cnpg needs sonarqube.cnpg.enabled" }}{{ end }}
 {{- printf "%s-rw" (include "schnappy.sonarqube.cnpg.name" .) }}
-{{- else if eq .Values.sonarqube.database "statefulset" }}
-{{- if eq (int .Values.sonarqube.postgresReplicas) 0 }}{{ fail "sonarqube.database: statefulset needs sonarqube.postgresReplicas above 0" }}{{ end }}
-{{- include "schnappy.sonarqube.postgres.serviceName" . }}
-{{- else }}
-{{- fail (printf "sonarqube.database: cnpg or statefulset, not %q" .Values.sonarqube.database) }}
-{{- end }}
-{{- end }}
-
-{{- define "schnappy.sonarqube.postgres.serviceName" -}}
-{{- printf "%s-sonarqube-postgres" (include "schnappy.fullname" .) }}
 {{- end }}

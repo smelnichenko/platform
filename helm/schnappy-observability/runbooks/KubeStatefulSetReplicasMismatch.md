@@ -4,7 +4,7 @@
 
 ## What fired
 
-StatefulSet `$labels.namespace/$labels.statefulset` has had fewer ready replicas than desired for 15m and stopped progressing (no change in ready count over 10m). StatefulSets this can fire on include ClickHouse, ScyllaDB (scylla-operator), the SonarQube Postgres, Prometheus/Alertmanager, the Woodpecker server/agent, and the Argo CD application-controller. Kafka does **not** count — Strimzi runs it as a StrimziPodSet, not a StatefulSet, so `kube_statefulset_*` never sees it.
+StatefulSet `$labels.namespace/$labels.statefulset` has had fewer ready replicas than desired for 15m and stopped progressing (no change in ready count over 10m). StatefulSets this can fire on: ClickHouse, OpenSearch, ScyllaDB (the operator's racks and scylla-manager), Prometheus, the Woodpecker server/agent, and the Argo CD application-controller (Alertmanager is a Deployment). Kafka does **not** count — Strimzi runs it as a StrimziPodSet, not a StatefulSet, so `kube_statefulset_*` never sees it.
 
 ## Impact
 

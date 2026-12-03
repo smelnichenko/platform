@@ -1,18 +1,15 @@
-{{- if and (eq (.Values.sonarqube.enabled | toString) "true") (eq (.Values.sonarqube.cnpg.enabled | toString) "true") }}
-{{- if not .Values.vault.secretsEnabled }}{{ fail "sonarqube.cnpg needs vault.secretsEnabled: its owner and backup-store secrets come from Vault" }}{{ end }}
+{{- if eq (.Values.sonarqube.enabled | toString) "true" }}
+{{- if not .Values.vault.secretsEnabled }}{{ fail "sonarqube needs vault.secretsEnabled: its database's owner and backup-store secrets come from Vault" }}{{ end }}
 {{- $cnpg := .Values.sonarqube.cnpg }}
 {{- $name := include "schnappy.sonarqube.cnpg.name" . }}
 {{- if and $cnpg.backup (not $cnpg.backupServerName) }}{{ fail "sonarqube.cnpg.backup needs backupServerName: a name of its own in the store" }}{{ end }}
 {{- if and $cnpg.backup (hasPrefix "schnappy-production-postgres" $cnpg.backupServerName) }}{{ fail "sonarqube.cnpg.backupServerName: never production's - the Pis' restore check reads that one" }}{{ end }}
-{{- if and $cnpg.import $cnpg.recovery }}{{ fail "sonarqube.cnpg: import or recovery, not both" }}{{ end }}
-{{- if and $cnpg.import (eq (int .Values.sonarqube.postgresReplicas) 0) }}{{ fail "sonarqube.cnpg.import reads the StatefulSet: sonarqube.postgresReplicas above 0" }}{{ end }}
 {{- if and $cnpg.recovery (not $cnpg.recoveryServerName) }}{{ fail "sonarqube.cnpg.recovery needs recoveryServerName" }}{{ end }}
 {{- if and $cnpg.recovery $cnpg.backup (eq $cnpg.recoveryServerName $cnpg.backupServerName) }}{{ fail "sonarqube.cnpg.recovery: a new backupServerName - CNPG archives into an empty one only" }}{{ end }}
-# SonarQube's database on CloudNativePG (operator, 2026-11-17: "a") - its own cluster, never production's apps' database;
-# backed up to the Pi store as production's is, upgraded and restored as every CNPG cluster is. It replaces the plain
-# StatefulSet (sonarqube-postgres-statefulset.yaml), which had no backup and no upgrade path. import: its first start
-# copies the sonarqube database from that StatefulSet (old-postgres - read, never changed); SonarQube moves to it with
-# sonarqube.database: cnpg, and back with statefulset - the StatefulSet stays until its removal is decided.
+# SonarQube's database on CloudNativePG (the operator's decision, 2026-11-17) - its own cluster, never production's apps'
+# database; backed up to the Pi store as production's is, upgraded and restored as every CNPG cluster is. It replaced
+# the plain StatefulSet SonarQube ran on until 2026-11-18 (no backup, no upgrade path; its data imported here once),
+# removed from this chart 2026-12-03 - only a recovery from this cluster's own backups re-creates its data.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -27,7 +24,7 @@ spec:
   imageName: {{ $cnpg.imageName }}
   # as production's database: evicted last on the one node
   priorityClassName: data-critical
-  # SonarQube runs out of the mesh (its pod and its old database both): so does its database here
+  # SonarQube runs out of the mesh: so does its database
   inheritedMetadata:
     annotations:
       sidecar.istio.io/inject: "false"
@@ -47,14 +44,6 @@ spec:
       owner: sonarqube
       secret:
         name: {{ $name }}-owner
-      {{- if $cnpg.import }}
-      import:
-        type: microservice
-        databases:
-          - sonarqube
-        source:
-          externalCluster: old-postgres
-      {{- end }}
     {{- end }}
   {{- if $cnpg.recovery }}
   externalClusters:
@@ -72,20 +61,6 @@ spec:
             key: SECRET_KEY
         wal:
           maxParallel: 4
-  {{- else if $cnpg.import }}
-  externalClusters:
-    - name: old-postgres
-      connectionParameters:
-        host: {{ include "schnappy.sonarqube.postgres.serviceName" . }}
-        user: sonarqube
-        dbname: sonarqube
-        port: "5432"
-        sslmode: disable
-      # the password alone: the -owner secret holds Vault's postgres_password - the StatefulSet's too - and nothing else
-      # (SonarQube's own secret carries its admin password and token, which CNPG's Role would then read)
-      password:
-        name: {{ $name }}-owner
-        key: password
   {{- end }}
   storage:
     size: {{ $cnpg.storage.size }}

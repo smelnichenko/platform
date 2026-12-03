@@ -19,39 +19,24 @@ sonarqube:
   enabled: false
   image: sonarqube:26.11.0.134175-community
   javaOpts: "-Xms512m -Xmx512m"
-  adminPassword: ""
-  token: ""
+  # the Secret SonarQube reads (its JDBC password, admin password and token): written by the ExternalSecret from Vault's
+  # sonarqube entry - the name, or <fullname>-sonarqube when empty
   existingSecret: ""
-  postgres:
-    password: ""
-  postgresStorage:
-    size: 5Gi
-    storageClass: ""
-  postgresResources:
-    requests: { memory: "256Mi", cpu: "100m" }
-    limits: { memory: "512Mi", cpu: "1000m" }
-  # SonarQube's pods: 0 while its database moves (nothing written between the copy and the switch) - and then no setup
-  # Job either (it waits for SonarQube's API)
+  # SonarQube's pods: 0 while its database is recovered (nothing written meanwhile) - and then no setup Job either (it
+  # waits for SonarQube's API)
   replicas: 1
-  # the plain StatefulSet's pods (sonarqube-postgres-statefulset.yaml): 0 once SonarQube runs on CNPG - its volume kept,
-  # never started again by a sync
-  postgresReplicas: 1
-  # SonarQube's database on CloudNativePG (templates/sonarqube-cnpg.yaml): its own cluster, backed up as production's.
-  # import: its first start copies the sonarqube database from the StatefulSet above (read only) - false once SonarQube
-  # runs on it, or any re-creation of the cluster (a fix, a Velero restore) brings the copy day's data back silently.
-  # recovery: its first start from its own barman backups (recoveryServerName's; a new backupServerName then - CNPG
-  # archives into an empty one only). database: which one SonarQube uses - statefulset until the CNPG cluster has its
-  # data, then cnpg.
+  # SonarQube's database on CloudNativePG (templates/sonarqube-cnpg.yaml): its own cluster, made with SonarQube - its only
+  # database - and backed up as production's; it needs vault.secretsEnabled (its owner's password is Vault's). recovery:
+  # its first start from its own barman backups (recoveryServerName's; a new backupServerName then - CNPG archives into
+  # an empty one only).
   cnpg:
-    enabled: false
     imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
-    import: false
     recovery: false
     recoveryServerName: ""
     storage:
       size: 5Gi
       storageClass: ""
-    # Postgres 18 with its import's pg_restore: more than the old StatefulSet's 512Mi
+    # Postgres 18, room for a recovery's restore (the plain StatefulSet it replaced ran in 512Mi)
     resources:
       requests: { memory: "256Mi", cpu: "100m" }
       limits: { memory: "1Gi", cpu: "1000m" }
@@ -60,7 +45,6 @@ sonarqube:
     backupEndpoint: ""
     backupServerName: ""
     backupRetention: 30d
-  database: statefulset
   resources:
     requests: { memory: "2Gi", cpu: "500m" }
     limits: { memory: "4Gi", cpu: "4000m" }

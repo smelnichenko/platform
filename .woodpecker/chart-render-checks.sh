@@ -170,9 +170,10 @@ helm template t helm/schnappy-data/ --set alerts.enabled=true --set cnpg.enabled
   --set postgres.password=x 2>/dev/null | grep -q 'alert: PostgresBackup' && fail "schnappy-data still alerts on postgres-backup Jobs"
 
 # --- schnappy-observability + schnappy-sonarqube: no PVC pruned ---------------------------------------------------
-# both Argo applications prune, and these PVCs are their own (no StatefulSet's claim), on local-path whose volumes go
-# with their claim: a render that dropped one (a condition flipped in an upgrade) deleted Grafana's database, Mimir's
-# blocks, SonarQube's data. Argo leaves each PVC alone - not pruned, nor deleted with its application.
+# these PVCs are the charts' own (no StatefulSet's claim), on local-path whose volumes go with their claim: should
+# either Argo application ever prune (neither does today - infra's no-prune check), a render that dropped one (a
+# condition flipped in an upgrade) would delete Grafana's database, Mimir's blocks, SonarQube's data. Argo leaves each
+# PVC alone - not pruned, nor deleted with its application.
 pvcs() {  # pvcs <chart> <args...>: each PVC rendered, "<name> <its sync-options>"; a failed render fails the check
   c=$1; shift
   r=$(helm template t "helm/$c" "$@") || fail "$c did not render"
@@ -183,7 +184,7 @@ pvcs() {  # pvcs <chart> <args...>: each PVC rendered, "<name> <its sync-options
 }
 pvc_all=$(pvcs schnappy-observability --set prometheus.enabled=true --set grafana.enabled=true \
   --set grafana.adminPassword=x --set mimir.enabled=true --set tempo.enabled=true --set alertmanager.enabled=true \
-  --set pushgateway.enabled=true; pvcs schnappy-sonarqube --set sonarqube.enabled=true --set sonarqube.postgres.password=x)
+  --set pushgateway.enabled=true; pvcs schnappy-sonarqube --set sonarqube.enabled=true --set vault.secretsEnabled=true)
 [ "$(echo "$pvc_all" | grep -c .)" -ge 6 ] || fail "fewer PVCs rendered than the six these charts own: $pvc_all"
 echo "$pvc_all" | grep -v ' "\?Prune=false,Delete=false"\?$' | grep . && fail "a PVC Argo may prune or delete (above)"
 
@@ -198,7 +199,7 @@ helm template t helm/schnappy-data --set s3gw.enabled=true --set s3gw.storage.si
 helm template t helm/schnappy-observability --set grafana.enabled=true --set grafana.adminPassword=x \
   --set mimir.enabled=true --set tempo.enabled=true --set alertmanager.enabled=true --set pushgateway.enabled=true \
   --set prometheus.enabled=true > .ci-out/recreate-obs.yaml || fail "schnappy-observability did not render"
-helm template t helm/schnappy-sonarqube --set sonarqube.enabled=true --set sonarqube.postgres.password=x \
+helm template t helm/schnappy-sonarqube --set sonarqube.enabled=true --set vault.secretsEnabled=true \
   > .ci-out/recreate-sonar.yaml || fail "schnappy-sonarqube did not render"
 python3 - .ci-out/recreate-data.yaml .ci-out/recreate-obs.yaml .ci-out/recreate-sonar.yaml > .ci-out/recreate.txt \
   <<'PY_RECREATE' || fail "the rendered Deployments could not be read"
@@ -593,7 +594,7 @@ helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --set
   --set alertmanager.enabled=true --set kubeStateMetrics.enabled=true --set pushgateway.enabled=true \
   --set grafana.enabled=true --set grafana.adminPassword=x --set reports.enabled=true --set smartctl.enabled=true \
   --set nodeExporter.enabled=true > $sel-obs.yaml || fail "schnappy-observability (everything on) did not render"
-helm template t helm/schnappy-sonarqube/ --set sonarqube.enabled=true --set sonarqube.postgres.password=x > $sel-sq.yaml \
+helm template t helm/schnappy-sonarqube/ --set sonarqube.enabled=true --set vault.secretsEnabled=true > $sel-sq.yaml \
   || fail "schnappy-sonarqube did not render"
 helm template t helm/schnappy-auth/ --set keycloak.enabled=true --set keycloak.dbPassword=x > $sel-auth.yaml \
   || fail "schnappy-auth did not render"
@@ -602,6 +603,40 @@ python3 .woodpecker/mesh-selectors.py $sel-mesh.yaml $sel-app.yaml $sel-data.yam
   $sel-auth.yaml || rc=$?
 [ "$rc" != 3 ] || fail "a mesh policy selects nothing that enforces it (above)"
 [ "$rc" = 0 ] || fail "mesh-selectors.py itself failed (rc=$rc)"
+# SonarQube's database exactly (its old Postgres StatefulSet removed 2026-12-03): one CNPG cluster created from nothing
+# but its own backups (no import, no external cluster), no StatefulSet, no PVC but SonarQube's data; SonarQube's egress
+# on 5432 to that cluster alone; the cluster's policy letting SonarQube and CNPG's operator in; nothing named or
+# labelled sonarqube-postgres in the chart or the mesh (whose ServiceAccount list made one in every namespace)
+python3 - $sel-sq.yaml $sel-mesh.yaml <<'PY_SONARQUBE_DB' || fail "SonarQube's database objects are not as above (said above)"
+import json, sys, yaml
+def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
+    if not ok:
+        sys.exit(why)
+sq, mesh = ([d for d in yaml.safe_load_all(open(p)) if isinstance(d, dict)] for p in sys.argv[1:3])
+kinds = lambda k: [d for d in sq if d.get("kind") == k]
+cl = [d for d in kinds("Cluster") if d.get("apiVersion", "").startswith("postgresql.cnpg.io/")]
+need([d["metadata"]["name"] for d in cl] == ["t-schnappy-sonarqube-pg"], "the CNPG clusters: %s" % [d["metadata"]["name"] for d in cl])
+spec = cl[0]["spec"]
+need("externalClusters" not in spec and "import" not in (spec.get("bootstrap") or {}).get("initdb", {}),
+     "the cluster reads another database: %s" % json.dumps(spec.get("bootstrap")))
+need(not kinds("StatefulSet"), "a StatefulSet rendered: %s" % [d["metadata"]["name"] for d in kinds("StatefulSet")])
+need([d["metadata"]["name"] for d in kinds("PersistentVolumeClaim")] == ["t-schnappy-sonarqube-data"],
+     "the PVCs: %s" % [d["metadata"]["name"] for d in kinds("PersistentVolumeClaim")])
+need("sonarqube-postgres" not in json.dumps(sq), "the chart still renders a sonarqube-postgres name or label")
+need(not [d for d in mesh if d.get("kind") == "ServiceAccount" and d["metadata"]["name"].endswith("-sonarqube-postgres")],
+     "the mesh still makes a sonarqube-postgres ServiceAccount")
+nps = {d["metadata"]["name"]: d["spec"] for d in kinds("NetworkPolicy")}
+pg = {"podSelector": {"matchLabels": {"cnpg.io/cluster": "t-schnappy-sonarqube-pg"}}}
+egress = [r for r in nps["t-schnappy-sonarqube"].get("egress", []) if any(p.get("port") == 5432 for p in r.get("ports", []))]
+need(len(egress) == 1 and egress[0].get("to") == [pg], "SonarQube's egress on 5432: %s" % egress)
+db = nps["t-schnappy-sonarqube-pg"]
+need(db.get("podSelector") == pg["podSelector"], "the cluster's policy selects %s" % db.get("podSelector"))
+sel = nps["t-schnappy-sonarqube"]["podSelector"]
+ingress = [(r.get("from"), sorted(p.get("port") for p in r.get("ports", []))) for r in db.get("ingress", [])]
+need(([{"podSelector": sel}], [5432]) in ingress, "SonarQube not let into its database on 5432: %s" % ingress)
+need(([{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "cnpg-system"}}}], [5432, 8000]) in ingress,
+     "CNPG's operator not let in on 5432 and 8000: %s" % ingress)
+PY_SONARQUBE_DB
 # Every backup.velero.io/backup-volumes annotation names volumes its pod has (velero-volumes.py: Velero's file-system
 # backup is opt-in, a name the pod lacks skipped without a word - Grafana's said data for its storage volume, the Kafka
 # broker's data-0 for its data volume, 2026-11-18). Exit 3 is an annotation found; any other failure the check's own
@@ -1095,7 +1130,7 @@ users=$(helm template t helm/schnappy-data/ --set cnpg.enabled=true --set 'postg
   --set 'postgres.databases[4].name=e' \
   --show-only templates/cnpg-init-users.yaml)
 sqsetup=$(helm template t helm/schnappy-sonarqube/ --set sonarqube.enabled=true --set sonarqube.setup.enabled=true \
-  --set sonarqube.postgres.password=x --set 'sonarqube.setup.projects[0].key=p1' --set 'sonarqube.setup.projects[0].name=P one' \
+  --set vault.secretsEnabled=true --set 'sonarqube.setup.projects[0].key=p1' --set 'sonarqube.setup.projects[0].name=P one' \
   --set 'sonarqube.setup.projects[0].gate=Service' \
   $(for i in 1 2 3 4 5 6 7 8; do printf -- "--set sonarqube.setup.projects[%s].key=p%s --set sonarqube.setup.projects[%s].name=p%s " $i $((i + 1)) $i $((i + 1)); done) \
   --show-only templates/sonarqube-setup-job.yaml)
