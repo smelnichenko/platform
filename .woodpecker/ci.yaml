@@ -146,8 +146,8 @@ steps:
 
   # Alert rules are code: promtool checks the syntax and runs the unit tests under
   # helm/schnappy/tests/rules/ against the rules rendered as production sees them, in the
-  # Prometheus image the cluster runs (kube-prometheus-stack, pinned in infra's argocd/apps/prometheus.yaml: v3.15.0
-  # live on 2026-10-18 - move this tag with that chart).
+  # Prometheus version the cluster runs (kube-prometheus-stack's, infra's argocd/apps/prometheus.yaml: v3.16.0-distroless
+  # live on 2026-12-03) - this image the same version's plain tag (the step needs sh); move it with the cluster's.
   - name: render-rules
     image: alpine/helm:latest
     commands:
@@ -158,7 +158,7 @@ steps:
     environment:
       HOME: /tmp  # no user of its own in the image: a home it can write
   - name: rules-unit-tests
-    image: quay.io/prometheus/prometheus:v3.15.0
+    image: quay.io/prometheus/prometheus:v3.16.0
     depends_on: [render-rules]
     commands:
       - sh .woodpecker/rules-unit-tests.sh
