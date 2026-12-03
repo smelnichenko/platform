@@ -306,6 +306,15 @@ fbtail $fbkept | grep -Eq '^ +Read_from_Head +On$' || fail "Fluent Bit does not 
 fbtail | grep -Eqi 'Read_from_Head' && fail "Fluent Bit reads from the head with readFromHead off"
 err=$(fbobs --set fluentbit.readFromHead=true 2>&1 >/dev/null) && fail "readFromHead without stateHostPath rendered"
 echo "$err" | grep -q 'fluentbit.readFromHead needs fluentbit.stateHostPath' || fail "unexpected error: $err"
+# neither fluent-bit's own lines nor ClickHouse's go into ClickHouse (2026-12-03 their flood, while it refused inserts,
+# evicted every pod's logs from the buffer) - keyed on the field the modify filter makes, after it: the kubernetes map
+# is gone by then (the old $kubernetes['container_name'] key never matched)
+fbconf=$(fbobs --show-only templates/fluentbit-configmap.yaml)
+fbx=$(echo "$fbconf" | awk '/^ +Name +grep$/ {g = 1} g && /^ +Exclude / {print; exit}' | tr -s ' ' | sed 's/^ //')
+[ "$fbx" = 'Exclude container ^(clickhouse|fluent-bit)$' ] || fail "Fluent Bit's grep filter excludes '$fbx', not its own and ClickHouse's lines by container"
+fbren=$(echo "$fbconf" | grep -nE '^ +Rename +k8s_container_name +container$' | cut -d: -f1)
+fbexl=$(echo "$fbconf" | grep -nE '^ +Exclude +container ' | cut -d: -f1)
+[ -n "$fbren" ] && [ -n "$fbexl" ] && [ "$fbren" -lt "$fbexl" ] || fail "Fluent Bit's exclusion (line ${fbexl:-none}) is not after the rename that makes its field (line ${fbren:-none})"
 
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -

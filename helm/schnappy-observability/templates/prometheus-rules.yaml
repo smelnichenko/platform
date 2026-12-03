@@ -30,6 +30,24 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/FluentbitDown"
             summary: "Fluent-bit {{ "{{" }} $labels.pod {{ "}}" }} is down"
+        {{- if and (eq (.Values.fluentbit.enabled | toString) "true") (eq (.Values.clickhouse.enabled | toString) "true") }}
+        # no pod log reached ClickHouse for 15 min: none of fluent-bit's inserts answered 2xx. 2026-12-03 logs.podlogs did
+        # not load after ten's panic: clickhouse-0 stayed Ready (its probe pings) and fluent-bit's pods too, inserts got
+        # 500 and nothing fired for 78 min. Read from the sender (reporter source): a stopped server shows as 503 UH with
+        # no destination workload; the series gone is a stop too (or vector(0)). 15 days back it held twice: 12-01 for
+        # 4 min (under the 15), 12-03 14:34-15:42 UTC.
+        - alert: LogIngestStopped
+          expr: >-
+            (sum(rate(istio_requests_total{reporter="source", source_workload_namespace="{{ $ns }}",
+            source_workload="{{ $fn }}-fluentbit", destination_service_name="{{ include "schnappy.clickhouse.serviceName" . }}",
+            response_code=~"2.."}[10m])) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LogIngestStopped"
+            summary: "No pod log has reached ClickHouse for 15 minutes"
+        {{- end }}
 
     - name: infra-certificates
       rules:
