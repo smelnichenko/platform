@@ -4,9 +4,10 @@
 
 ## What fired
 
-For 15 minutes none of fluent-bit's inserts into ClickHouse (`logs.podlogs`) was answered 2xx, read from Istio's
-request metrics on the sender's side. ClickHouse may be up and Ready (its probe only pings) while it refuses every
-insert.
+None of fluent-bit's inserts into ClickHouse (`logs.podlogs`) has been answered 2xx for 25 minutes (the 10-minute
+rate at 0, held 15 minutes), read from Istio's request metrics on the sender's side. ClickHouse may be up and Ready
+(its probe only pings) while it refuses every insert. A partial refusal - some inserts still answered 2xx - does not
+fire it.
 
 ## Impact
 

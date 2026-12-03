@@ -70,15 +70,17 @@ data:
         # docker_id, pod_id, labels object, etc.) — not in schema.
         Remove_wildcard   k8s_
 
-    # Neither fluent-bit's own lines nor ClickHouse's go into ClickHouse: while ClickHouse refuses inserts, each failed
-    # insert's stack trace (one record a frame) and fluent-bit's retry lines fill the disk buffer, which then evicts
-    # every pod's oldest logs (2026-12-03: 14:24-15:34 UTC lost after ten's panic). ClickHouse keeps its own log in
-    # system.text_log. The key is the renamed top-level field: $kubernetes['container_name'] (here until 12-03) was gone
-    # by this filter - the lift and Remove_wildcard above take the map - so it never matched.
+    # Nothing of ClickHouse's own pod or fluent-bit's goes into ClickHouse - their main containers and their sidecars.
+    # While ClickHouse refuses inserts, each failed insert's stack trace (one record a frame), fluent-bit's retry lines
+    # and both sidecars' access-log lines fill the disk buffer, which then evicts every pod's oldest logs (2026-12-03:
+    # 14:24-15:34 UTC lost after ten's panic); in a normal hour the two sidecars' lines - each insert logged twice - were
+    # 40 % of all rows. ClickHouse keeps its own log in system.text_log; kubectl logs has the rest. By pod name, so other
+    # pods with such containers (and ClickHouse's backup and init Jobs) still ship. The old key,
+    # $kubernetes['container_name'], was gone by this filter - the lift and Remove_wildcard above take the map.
     [FILTER]
         Name              grep
         Match             kube.*
-        Exclude           container ^(clickhouse|fluent-bit)$
+        Exclude           pod ^({{ include "schnappy.clickhouse.serviceName" . }}-[0-9]+|{{ include "schnappy.fullname" . }}-fluentbit-[a-z0-9]{5})$
 
     # Lift `log_parsed.{traceId,spanId}` (set by the kubernetes filter
     # when the container log line is JSON) onto the top-level record
