@@ -142,8 +142,11 @@ monitors=$(helm template t helm/schnappy-observability/ $probe --show-only templ
 echo "$monitors" | grep -q 'module: http_403_lan_only$' || fail "LAN-only Probe not rendered"
 echo "$monitors" | grep -q -- '- https://a.example/-/ready$' || fail "LAN-only Probe lost its target"
 # shellcheck disable=SC2086
-helm template t helm/schnappy-observability/ $probe --show-only templates/blackbox-exporter.yaml \
-  | grep -A6 'http_403_lan_only:' | grep -q 'valid_status_codes: \[403\]' || fail "blackbox module does not require 403"
+bb403=$(helm template t helm/schnappy-observability/ $probe --show-only templates/blackbox-exporter.yaml | grep -A10 'http_403_lan_only:')
+echo "$bb403" | grep -q 'valid_status_codes: \[403\]' || fail "blackbox module does not require 403"
+# the gateway's own 403 (Envoy's RBAC body), never a service's
+echo "$bb403" | grep -q 'fail_if_body_not_matches_regexp: \["RBAC: access denied"\]' \
+  || fail "blackbox module does not require the gateway's RBAC body"
 # shellcheck disable=SC2086
 helm template t helm/schnappy-observability/ $probe --show-only templates/prometheus-rules.yaml \
   | grep -q 'alert: LanOnlyHostReachable$' || fail "LanOnlyHostReachable rule not rendered"

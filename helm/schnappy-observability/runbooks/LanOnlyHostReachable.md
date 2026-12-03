@@ -6,7 +6,8 @@
 
 The blackbox exporter (a pod, so outside `gatewayLanOnly.allowedCidrs`) requested
 `$labels.instance` - a LAN-only host, or a LAN-only path on a public host - through the gateway and
-did **not** get 403, or the probe stopped reporting.
+did **not** get the gateway's own refusal (403 with the body `RBAC: access denied`), or the probe stopped
+reporting.
 
 ## Impact
 
@@ -37,6 +38,8 @@ curl -s -o /dev/null -w '%{http_code}\n' https://pmon.dev/api/masi/mcp    # masi
 | Probe gets 200 | policy missing (mesh values/app pruned it) or its selector no longer matches the gateway pods |
 | Probe gets 200, policy present | client IPs SNATed: the gateway pods on a node that does not own 192.168.11.2 (with `externalTrafficPolicy: Cluster` a second node SNATs an outside client to its own LAN address), or the Service lost its options - `kubectl -n schnappy-infra get svc schnappy-infra-gateway-istio -o jsonpath='{.spec.externalIPs} {.spec.externalTrafficPolicy}'` must say the LAN address and `Cluster`; the ConfigMap `schnappy-infra-gateway-options` must be there; istiod's log names a `parametersRef` it could not read |
 | Probe gets 401 or 405 on a path | its policy is missing, or no longer lists the path (`gatewayLanOnly.paths` in infra's schnappy-infra-mesh values; the docs prefixes come from the chart's `apiRoots`) - the service answered. A docs path on test answers 200 instead (the docs are served there): the 200 row |
+| Probe gets 403 without `RBAC: access denied` | the service refused it itself (its own 403), not the gateway: the LAN-only rule for it is gone - the 200 and 401 rows |
+| Only `https://pmon.dev/api/masi//mcp` fails (401), the plain path's probe passes | the mesh no longer merges slashes (infra's istiod `meshConfig.pathNormalization`, MERGE_SLASHES): the gateway passes the doubled slash on to masi, whose own firewall refuses it - not an exposure, but the setting is gone. Restore it (re-sync istio's app) |
 | Probe gets 404 | route for that host removed — drop the URL from `prometheus.lanOnlyProbeUrls` |
 | No series (`absent`) | blackbox exporter down or the Probe CR is gone |
 
@@ -49,8 +52,8 @@ curl -s -o /dev/null -w '%{http_code}\n' https://pmon.dev/api/masi/mcp    # masi
   `task deploy:keycloak-clients`, stops its sign-ins and refreshes (access tokens already issued live up to
   300 s: masi checks them itself). Switching the client off in Keycloak's console is faster, but the next
   `deploy:keycloak-clients` switches it back on unless the var changed too.
-- A path taken off on purpose: its probe URL first, then the path; with no path left the policy object stays
-  live (the mesh apps never prune) until deleted by hand.
+- A path taken off on purpose: its probe URLs first (masi's MCP path has two: plain and with a doubled slash),
+  then the path; with no path left the policy object stays live (the mesh apps never prune) until deleted by hand.
 
 ## Verification
 
