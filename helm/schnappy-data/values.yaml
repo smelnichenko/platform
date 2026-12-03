@@ -163,6 +163,11 @@ s3gw:
   allowCrossNamespace: false  # allow Hyperfoil (production) + reports (infra) cross-ns reads
   buckets: []                 # buckets to create (e.g. mimir-blocks, tempo-traces, hyperfoil-reports)
   publicReadBuckets: []       # of those, readable without credentials (the reports page proxies anonymously)
+  # buckets each owned by a versitygw account of its own (role user: it reaches its own buckets alone), for a client that
+  # would otherwise hold the root key: [{bucket: <name>, vaultPath: <Vault path under vault.secretPathPrefix holding
+  # access_key and secret_key>}]. The bucket hook makes or updates the account from Vault and gives it the bucket (made
+  # if missing); the bucket's policy (publicReadBuckets) stays the root's to set.
+  bucketOwners: []
   resources:
     requests: { memory: "256Mi", cpu: "100m" }
     limits: { memory: "1Gi", cpu: "1000m" }

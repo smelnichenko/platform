@@ -499,6 +499,8 @@ hyperfoil:
   image: git.pmon.dev/schnappy/hyperfoil:latest
   reportsUrl: ""             # URL for report links in logs (e.g. https://reports.pmon.dev)
   clientSecretName: ""       # ExternalSecret name for Keycloak service account
+  # its key on the infra s3gw, under vault.secretPathPrefix (access_key, secret_key): the account owning hyperfoil-reports
+  s3VaultPath: s3gw-hyperfoil
   load:
     schedule: "0 3 * * *"
 
