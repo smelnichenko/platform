@@ -89,7 +89,6 @@ spec:
         - protocol: TCP
           port: 9000
 {{- end }}
-{{- if eq (.Values.sonarqube.cnpg.enabled | toString) "true" }}
 ---
 # SonarQube's CNPG cluster: SonarQube in, the operator in, its own pods; out to DNS, the Kubernetes API (leader
 # election, status), the Pi backup store when backed up or recovering - as production's cluster's
@@ -164,5 +163,4 @@ spec:
         - protocol: TCP
           port: 9000
     {{- end }}
-{{- end }}
 {{- end }}

@@ -1,5 +1,5 @@
-{{- if and (eq (.Values.sonarqube.enabled | toString) "true") (eq (.Values.sonarqube.cnpg.enabled | toString) "true") }}
-{{- if not .Values.vault.secretsEnabled }}{{ fail "sonarqube.cnpg needs vault.secretsEnabled: its owner and backup-store secrets come from Vault" }}{{ end }}
+{{- if eq (.Values.sonarqube.enabled | toString) "true" }}
+{{- if not .Values.vault.secretsEnabled }}{{ fail "sonarqube needs vault.secretsEnabled: its database's owner and backup-store secrets come from Vault" }}{{ end }}
 {{- $cnpg := .Values.sonarqube.cnpg }}
 {{- $name := include "schnappy.sonarqube.cnpg.name" . }}
 {{- if and $cnpg.backup (not $cnpg.backupServerName) }}{{ fail "sonarqube.cnpg.backup needs backupServerName: a name of its own in the store" }}{{ end }}
@@ -24,7 +24,7 @@ spec:
   imageName: {{ $cnpg.imageName }}
   # as production's database: evicted last on the one node
   priorityClassName: data-critical
-  # SonarQube runs out of the mesh (its pod and its old database both): so does its database here
+  # SonarQube runs out of the mesh: so does its database
   inheritedMetadata:
     annotations:
       sidecar.istio.io/inject: "false"

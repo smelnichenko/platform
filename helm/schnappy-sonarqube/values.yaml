@@ -25,12 +25,11 @@ sonarqube:
   # SonarQube's pods: 0 while its database is recovered (nothing written meanwhile) - and then no setup Job either (it
   # waits for SonarQube's API)
   replicas: 1
-  # SonarQube's database on CloudNativePG (templates/sonarqube-cnpg.yaml): its own cluster, backed up as production's -
-  # the only database SonarQube runs on (enabled with SonarQube, or the chart refuses to render; it needs
-  # vault.secretsEnabled: its owner's password is Vault's). recovery: its first start from its own barman backups
-  # (recoveryServerName's; a new backupServerName then - CNPG archives into an empty one only).
+  # SonarQube's database on CloudNativePG (templates/sonarqube-cnpg.yaml): its own cluster, made with SonarQube - its only
+  # database - and backed up as production's; it needs vault.secretsEnabled (its owner's password is Vault's). recovery:
+  # its first start from its own barman backups (recoveryServerName's; a new backupServerName then - CNPG archives into
+  # an empty one only).
   cnpg:
-    enabled: false
     imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
     recovery: false
     recoveryServerName: ""

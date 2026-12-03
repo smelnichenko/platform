@@ -79,6 +79,5 @@ app.kubernetes.io/component: sonarqube-pg
 
 {{/* the database SonarQube connects to: its CNPG cluster's read-write service - the only database it has */}}
 {{- define "schnappy.sonarqube.database.host" -}}
-{{- if not (eq (.Values.sonarqube.cnpg.enabled | toString) "true") }}{{ fail "sonarqube needs sonarqube.cnpg.enabled: its database is that CNPG cluster" }}{{ end }}
 {{- printf "%s-rw" (include "schnappy.sonarqube.cnpg.name" .) }}
 {{- end }}

@@ -19,7 +19,7 @@ check "the Cluster's store keeps a window (spec.backup.retentionPolicy)" "$(echo
 # SonarQube's own CNPG cluster (schnappy-sonarqube, 2026-11-17) the same: once a day, a bounded window - and its backups
 # under a name of their own in the store (CNPG archives only into an empty one; production's is never shared)
 sq=$(helm template t helm/schnappy-sonarqube/ --namespace schnappy-infra --set sonarqube.enabled=true --set sonarqube.existingSecret=sq --set vault.secretsEnabled=true \
-  --set sonarqube.cnpg.enabled=true --set sonarqube.cnpg.backup=true --set sonarqube.cnpg.backupEndpoint=http://store:9000 \
+  --set sonarqube.cnpg.backup=true --set sonarqube.cnpg.backupEndpoint=http://store:9000 \
   --set sonarqube.cnpg.backupServerName=schnappy-sonarqube-pg18)
 sq_schedule=$(printf '%s\n' "$sq" | awk '/^kind: ScheduledBackup/ { s = 1 } s && /^  schedule:/ { gsub(/"/, ""); sub(/^  schedule: /, ""); print; exit }')
 check "SonarQube's: once a day, CNPG's six fields" \
@@ -30,7 +30,7 @@ check "SonarQube's: its first base backup at once (immediate), not the next nigh
   "$(printf '%s\n' "$sq" | awk '/^kind: ScheduledBackup/ { s = 1 } s && /^  immediate:/ { print $2; exit }')" true
 # refused renders: the chart's own guards (each a fail with its reason - never a render that ships)
 sqr() { helm template t helm/schnappy-sonarqube/ --namespace schnappy-infra --set sonarqube.enabled=true --set sonarqube.existingSecret=sq \
-  --set vault.secretsEnabled=true --set sonarqube.cnpg.enabled=true --set sonarqube.cnpg.backupEndpoint=http://store:9000 "$@" 2>&1; }
+  --set vault.secretsEnabled=true --set sonarqube.cnpg.backupEndpoint=http://store:9000 "$@" 2>&1; }
 # the store's name: its own, never production's (the Pis' restore check restores that one) and never none
 check "SonarQube's backups under production's server name: refused" \
   "$(sqr --set sonarqube.cnpg.backup=true --set sonarqube.cnpg.backupServerName=schnappy-production-postgres-pg18 | grep -c 'execution error.*restore check reads that one')" 1
@@ -40,10 +40,10 @@ check "SonarQube's backups without a server name: refused" \
 check "SonarQube at replicas 0: its Deployment at 0, no setup Job" \
   "$(sqr --set sonarqube.replicas=0 | awk '/^kind: Deployment/ { d = 1 } d && /^  replicas:/ { print $2; d = 0 }') $(sqr --set sonarqube.replicas=0 | grep -c '^kind: Job$')" "0 0"
 check "  at 1: the setup Job there" "$(sqr | grep -c '^kind: Job$')" 1
-# its one database the CNPG cluster (the old StatefulSet removed 2026-12-03): SonarQube without it refused, and nothing of
-# the old Postgres rendered - a StatefulSet, Service or network policy of that name, or a peer selecting its component
-check "SonarQube without its CNPG cluster: refused" \
-  "$(sqr --set sonarqube.cnpg.enabled=false | grep -c 'execution error.*sonarqube needs sonarqube.cnpg.enabled')" 1
+# its one database the CNPG cluster, made with SonarQube (the old StatefulSet removed 2026-12-03): without Vault (its
+# owner's password) refused
+check "SonarQube without Vault: refused (its database's owner secret is Vault's)" \
+  "$(sqr --set vault.secretsEnabled=false | grep -c 'execution error.*sonarqube needs vault.secretsEnabled')" 1
 check "  and SonarQube's JDBC URL CNPG's read-write service" \
   "$(printf '%s\n' "$sq" | grep -c 'jdbc:postgresql://t-schnappy-sonarqube-pg-rw:5432/sonarqube')" 1
 check "recovery into the server name it recovers from: refused" \
