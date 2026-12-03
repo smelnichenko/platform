@@ -1,4 +1,4 @@
-{{- /* not while SonarQube is scaled to 0 (its database moving): the Job would wait its 40 minutes for the API and fail the sync */}}
+{{- /* not while SonarQube is scaled to 0 (its database being recovered): the Job would wait its 40 minutes for the API and fail the sync */}}
 {{- if and (eq (.Values.sonarqube.enabled | toString) "true") (eq (.Values.sonarqube.setup.enabled | toString) "true") (gt (int .Values.sonarqube.replicas) 0) }}
 apiVersion: batch/v1
 kind: Job

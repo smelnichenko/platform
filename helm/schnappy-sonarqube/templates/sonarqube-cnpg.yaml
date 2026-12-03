@@ -6,10 +6,10 @@
 {{- if and $cnpg.backup (hasPrefix "schnappy-production-postgres" $cnpg.backupServerName) }}{{ fail "sonarqube.cnpg.backupServerName: never production's - the Pis' restore check reads that one" }}{{ end }}
 {{- if and $cnpg.recovery (not $cnpg.recoveryServerName) }}{{ fail "sonarqube.cnpg.recovery needs recoveryServerName" }}{{ end }}
 {{- if and $cnpg.recovery $cnpg.backup (eq $cnpg.recoveryServerName $cnpg.backupServerName) }}{{ fail "sonarqube.cnpg.recovery: a new backupServerName - CNPG archives into an empty one only" }}{{ end }}
-# SonarQube's database on CloudNativePG (operator, 2026-11-17: "a") - its own cluster, never production's apps' database;
-# backed up to the Pi store as production's is, upgraded and restored as every CNPG cluster is. It replaced the plain
-# StatefulSet SonarQube ran on until 2026-11-18 (no backup, no upgrade path; its database imported here once - ops
-# docs/plans/121), removed from this chart 2026-12-03.
+# SonarQube's database on CloudNativePG (the operator's decision, 2026-11-17) - its own cluster, never production's apps'
+# database; backed up to the Pi store as production's is, upgraded and restored as every CNPG cluster is. It replaced
+# the plain StatefulSet SonarQube ran on until 2026-11-18 (no backup, no upgrade path; its data imported here once),
+# removed from this chart 2026-12-03 - only a recovery from this cluster's own backups re-creates its data.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:

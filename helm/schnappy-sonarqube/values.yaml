@@ -22,13 +22,13 @@ sonarqube:
   # the Secret SonarQube reads (its JDBC password, admin password and token): written by the ExternalSecret from Vault's
   # sonarqube entry - the name, or <fullname>-sonarqube when empty
   existingSecret: ""
-  # SonarQube's pods: 0 while its database moves (nothing written between the copy and the switch) - and then no setup
-  # Job either (it waits for SonarQube's API)
+  # SonarQube's pods: 0 while its database is recovered (nothing written meanwhile) - and then no setup Job either (it
+  # waits for SonarQube's API)
   replicas: 1
   # SonarQube's database on CloudNativePG (templates/sonarqube-cnpg.yaml): its own cluster, backed up as production's -
-  # the only database SonarQube runs on (enabled with SonarQube, or the chart refuses to render). recovery: its first
-  # start from its own barman backups (recoveryServerName's; a new backupServerName then - CNPG archives into an empty
-  # one only).
+  # the only database SonarQube runs on (enabled with SonarQube, or the chart refuses to render; it needs
+  # vault.secretsEnabled: its owner's password is Vault's). recovery: its first start from its own barman backups
+  # (recoveryServerName's; a new backupServerName then - CNPG archives into an empty one only).
   cnpg:
     enabled: false
     imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
@@ -37,7 +37,7 @@ sonarqube:
     storage:
       size: 5Gi
       storageClass: ""
-    # Postgres 18 with its import's pg_restore: more than the old StatefulSet's 512Mi
+    # Postgres 18, room for a recovery's restore (the plain StatefulSet it replaced ran in 512Mi)
     resources:
       requests: { memory: "256Mi", cpu: "100m" }
       limits: { memory: "1Gi", cpu: "1000m" }
