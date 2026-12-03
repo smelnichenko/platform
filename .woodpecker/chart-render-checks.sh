@@ -306,6 +306,27 @@ fbtail $fbkept | grep -Eq '^ +Read_from_Head +On$' || fail "Fluent Bit does not 
 fbtail | grep -Eqi 'Read_from_Head' && fail "Fluent Bit reads from the head with readFromHead off"
 err=$(fbobs --set fluentbit.readFromHead=true 2>&1 >/dev/null) && fail "readFromHead without stateHostPath rendered"
 echo "$err" | grep -q 'fluentbit.readFromHead needs fluentbit.stateHostPath' || fail "unexpected error: $err"
+# nothing of ClickHouse's pod or fluent-bit's goes into ClickHouse (2026-12-03 their flood, while it refused inserts,
+# evicted every pod's logs from the buffer): their files left out by the tail input's Exclude_Path - both pods' files
+# (main containers and sidecars), only theirs, in the release's namespace - and no filter on the kubernetes metadata
+# (empty while the API is unreachable, such a filter lets all through)
+# an explicit namespace: without one helm takes the CI pod's own (woodpecker), not default
+fbep=$(fbtail --namespace t-ns | sed -n 's/^ *Exclude_Path *//p')
+printf '%s\n' "$fbep" | python3 -c '
+import fnmatch, sys
+pats = sys.stdin.read().strip().split(",")
+h = "0123456789abcdef" * 4
+d = "/var/log/containers/"
+out = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-0_t-ns_clickhouse", "t-schnappy-clickhouse-0_t-ns_istio-proxy",
+       "t-schnappy-fluentbit-kqx4n_t-ns_fluent-bit", "t-schnappy-fluentbit-kqx4n_t-ns_istio-proxy")]
+kept = [d + n + "-" + h + ".log" for n in ("t-schnappy-clickhouse-backup-29937735-pz9d9_t-ns_clickhouse-backup",
+        "t-schnappy-clickhouse-backup-prune-29937720-fwfff_t-ns_istio-proxy", "t-schnappy-clickhouse-init-4rnkm_t-ns_init",
+        "t-schnappy-masi-659f7575bf-5gtqz_t-ns_masi", "other-clickhouse-0_t-ns_clickhouse", "t-schnappy-clickhouse-0_other_clickhouse")]
+bad = [f for f in out if not any(fnmatch.fnmatchcase(f, p) for p in pats)] + [f for f in kept if any(fnmatch.fnmatchcase(f, p) for p in pats)]
+sys.exit("wrongly read or left out: %s (Exclude_Path %s)" % (bad, pats) if bad else 0)' \
+  || fail "Fluent Bit's Exclude_Path does not leave out exactly ClickHouse's and fluent-bit's pods' files"
+fbobs --show-only templates/fluentbit-configmap.yaml | grep -Eq '^ +Exclude +.*(clickhouse|fluent-?bit)' \
+  && fail "Fluent Bit filters its own and ClickHouse's lines by metadata again - Exclude_Path is the one that holds without it"
 
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -

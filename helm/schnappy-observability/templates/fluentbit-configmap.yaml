@@ -19,6 +19,16 @@ data:
         Name              tail
         Tag               kube.*
         Path              /var/log/containers/*.log
+        # Nothing of ClickHouse's own pod or fluent-bit's goes into ClickHouse - main containers and sidecars alike,
+        # their files never read. While ClickHouse refuses inserts, each failed insert's stack trace (one record a
+        # frame), fluent-bit's retry lines and both sidecars' access-log lines fill the disk buffer, which then evicts
+        # every pod's oldest logs (2026-12-03: 14:24-15:34 UTC lost after ten's panic); in a normal hour the two
+        # sidecars' lines - each insert logged twice - were 40 % of all rows. ClickHouse keeps its own log in
+        # system.text_log; kubectl logs has the rest. By file path, not by a filter on the kubernetes metadata: that is
+        # empty while the API is unreachable (after a reboot), and such a filter lets everything through (the grep
+        # filter here until 12-03 keyed on a field already gone by its turn and never matched). Other pods' containers
+        # of those names, other namespaces, and ClickHouse's backup, prune and init Jobs still ship.
+        Exclude_Path      /var/log/containers/{{ include "schnappy.clickhouse.serviceName" . }}-[0-9]*_{{ .Release.Namespace }}_*.log,/var/log/containers/{{ include "schnappy.fullname" . }}-fluentbit-*_{{ .Release.Namespace }}_*.log
         Parser            cri
         DB                /fluent-bit/db/tail.db
         {{- if .Values.fluentbit.readFromHead }}
@@ -69,11 +79,6 @@ data:
         # Drop the rest of the kubernetes block (container_image,
         # docker_id, pod_id, labels object, etc.) — not in schema.
         Remove_wildcard   k8s_
-
-    [FILTER]
-        Name              grep
-        Match             kube.*
-        Exclude           $kubernetes['container_name'] fluent-bit
 
     # Lift `log_parsed.{traceId,spanId}` (set by the kubernetes filter
     # when the container log line is JSON) onto the top-level record
