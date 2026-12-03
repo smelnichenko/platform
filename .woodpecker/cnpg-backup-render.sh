@@ -40,12 +40,14 @@ check "SonarQube's backups without a server name: refused" \
 check "SonarQube at replicas 0: its Deployment at 0, no setup Job" \
   "$(sqr --set sonarqube.replicas=0 | awk '/^kind: Deployment/ { d = 1 } d && /^  replicas:/ { print $2; d = 0 }') $(sqr --set sonarqube.replicas=0 | grep -c '^kind: Job$')" "0 0"
 check "  at 1: the setup Job there" "$(sqr | grep -c '^kind: Job$')" 1
-check "SonarQube on the StatefulSet with its pods at 0: refused" \
-  "$(sqr --set sonarqube.postgresReplicas=0 | grep -c 'execution error.*statefulset needs sonarqube.postgresReplicas')" 1
-check "the import with the StatefulSet's pods at 0: refused" \
-  "$(sqr --set sonarqube.database=cnpg --set sonarqube.postgresReplicas=0 --set sonarqube.cnpg.import=true | grep -c 'execution error.*import reads the StatefulSet')" 1
-check "import and recovery both: refused" \
-  "$(sqr --set sonarqube.cnpg.import=true --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServerName=a | grep -c 'execution error.*import or recovery')" 1
+# its one database the CNPG cluster (the old StatefulSet removed 2026-12-03): SonarQube without it refused, and nothing of
+# the old Postgres rendered - a StatefulSet, Service or network policy of that name, or a peer selecting its component
+check "SonarQube without its CNPG cluster: refused" \
+  "$(sqr --set sonarqube.cnpg.enabled=false | grep -c 'execution error.*sonarqube needs sonarqube.cnpg.enabled')" 1
+check "  and SonarQube's JDBC URL CNPG's read-write service" \
+  "$(printf '%s\n' "$sq" | grep -c 'jdbc:postgresql://t-schnappy-sonarqube-pg-rw:5432/sonarqube')" 1
+check "nothing of the old Postgres rendered (sonarqube-postgres: no object, no selector)" \
+  "$(sqr --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServerName=s1 | grep -c 'sonarqube-postgres') $(printf '%s\n' "$sq" | grep -c 'sonarqube-postgres')" "0 0"
 check "recovery into the server name it recovers from: refused" \
   "$(sqr --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServerName=s1 --set sonarqube.cnpg.backup=true --set sonarqube.cnpg.backupServerName=s1 | grep -c 'execution error.*a new backupServerName')" 1
 check "recovery: from barman (backup-source, the old name), its store keys there, the new name archived into" \
@@ -53,18 +55,14 @@ check "recovery: from barman (backup-source, the old name), its store keys there
     | awk '/^kind: Cluster/ { c = 1 } /^---/ { c = 0 } c && /source: backup-source|serverName:/ { gsub(/^ +/, ""); printf "%s;", $0 }')" \
   "source: backup-source;serverName: s1;serverName: s2;"
 # the review's (2026-11-17): a recovery is SonarQube's database, owner and Vault's password, and reaches the store
-# without backups on; the import reads the password alone; the cluster's own component; Argo never deletes it
+# without backups on; the cluster's own component; Argo never deletes it
 rec=$(sqr --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServerName=s1)
 check "recovery: database sonarqube, owner sonarqube, the -owner secret (no app role beside it)" \
   "$(printf '%s\n' "$rec" | awk '/^kind: Cluster/ { c = 1 } /^---/ { c = 0 } c && /^    recovery:/ { r = 1 } r && /^      (database|owner):|^        name:/ { gsub(/^ +/, ""); printf "%s;", $0 } c && /^  storage:/ { r = 0 }')" \
   "database: sonarqube;owner: sonarqube;name: t-schnappy-sonarqube-pg-owner;"
 check "  and its pods reach the store with backups off (a drill)" \
   "$(printf '%s\n' "$rec" | awk '/^---/ { n = 0 } /^kind: NetworkPolicy/ { k = 1 } /^kind: / && !/NetworkPolicy/ { k = 0 } k && /^  name: t-schnappy-sonarqube-pg$/ { n = 1 } n && /port: 9000/ { c++ } END { print c + 0 }')" 1
-imp=$(sqr --set sonarqube.cnpg.import=true)
-check "the import reads the -owner secret's password - never SonarQube's secret (its admin password and token)" \
-  "$(printf '%s\n' "$imp" | awk '/^kind: Cluster/ { c = 1 } /^---/ { c = 0 } c && /^      password:/ { p = 1; next } p { gsub(/^ +/, ""); printf "%s;", $0; if (++n == 2) exit }')" \
-  "name: t-schnappy-sonarqube-pg-owner;key: password;"
-check "the cluster's component its own (never the StatefulSet's sonarqube-postgres); Argo never prunes or deletes it" \
+check "the cluster's component its own (never SonarQube's); Argo never prunes or deletes it" \
   "$(printf '%s\n' "$sq" | awk '/^kind: Cluster/ { c = 1 } /^---/ { c = 0 } c && /app.kubernetes.io\/component:|sync-options:/ { gsub(/^ +/, ""); printf "%s;", $0 }')" \
   "app.kubernetes.io/component: sonarqube-pg;argocd.argoproj.io/sync-options: Prune=false,Delete=false;"
 # Grafana's own CNPG cluster (schnappy-observability, 2026-11-17): once a day, a bounded window, its first backup at

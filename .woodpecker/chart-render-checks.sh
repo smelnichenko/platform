@@ -183,7 +183,7 @@ pvcs() {  # pvcs <chart> <args...>: each PVC rendered, "<name> <its sync-options
 }
 pvc_all=$(pvcs schnappy-observability --set prometheus.enabled=true --set grafana.enabled=true \
   --set grafana.adminPassword=x --set mimir.enabled=true --set tempo.enabled=true --set alertmanager.enabled=true \
-  --set pushgateway.enabled=true; pvcs schnappy-sonarqube --set sonarqube.enabled=true --set sonarqube.postgres.password=x)
+  --set pushgateway.enabled=true; pvcs schnappy-sonarqube --set sonarqube.enabled=true --set sonarqube.postgres.password=x --set sonarqube.cnpg.enabled=true --set vault.secretsEnabled=true)
 [ "$(echo "$pvc_all" | grep -c .)" -ge 6 ] || fail "fewer PVCs rendered than the six these charts own: $pvc_all"
 echo "$pvc_all" | grep -v ' "\?Prune=false,Delete=false"\?$' | grep . && fail "a PVC Argo may prune or delete (above)"
 
@@ -198,7 +198,7 @@ helm template t helm/schnappy-data --set s3gw.enabled=true --set s3gw.storage.si
 helm template t helm/schnappy-observability --set grafana.enabled=true --set grafana.adminPassword=x \
   --set mimir.enabled=true --set tempo.enabled=true --set alertmanager.enabled=true --set pushgateway.enabled=true \
   --set prometheus.enabled=true > .ci-out/recreate-obs.yaml || fail "schnappy-observability did not render"
-helm template t helm/schnappy-sonarqube --set sonarqube.enabled=true --set sonarqube.postgres.password=x \
+helm template t helm/schnappy-sonarqube --set sonarqube.enabled=true --set sonarqube.postgres.password=x --set sonarqube.cnpg.enabled=true --set vault.secretsEnabled=true \
   > .ci-out/recreate-sonar.yaml || fail "schnappy-sonarqube did not render"
 python3 - .ci-out/recreate-data.yaml .ci-out/recreate-obs.yaml .ci-out/recreate-sonar.yaml > .ci-out/recreate.txt \
   <<'PY_RECREATE' || fail "the rendered Deployments could not be read"
@@ -593,7 +593,7 @@ helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --set
   --set alertmanager.enabled=true --set kubeStateMetrics.enabled=true --set pushgateway.enabled=true \
   --set grafana.enabled=true --set grafana.adminPassword=x --set reports.enabled=true --set smartctl.enabled=true \
   --set nodeExporter.enabled=true > $sel-obs.yaml || fail "schnappy-observability (everything on) did not render"
-helm template t helm/schnappy-sonarqube/ --set sonarqube.enabled=true --set sonarqube.postgres.password=x > $sel-sq.yaml \
+helm template t helm/schnappy-sonarqube/ --set sonarqube.enabled=true --set sonarqube.postgres.password=x --set sonarqube.cnpg.enabled=true --set vault.secretsEnabled=true > $sel-sq.yaml \
   || fail "schnappy-sonarqube did not render"
 helm template t helm/schnappy-auth/ --set keycloak.enabled=true --set keycloak.dbPassword=x > $sel-auth.yaml \
   || fail "schnappy-auth did not render"
@@ -1095,7 +1095,7 @@ users=$(helm template t helm/schnappy-data/ --set cnpg.enabled=true --set 'postg
   --set 'postgres.databases[4].name=e' \
   --show-only templates/cnpg-init-users.yaml)
 sqsetup=$(helm template t helm/schnappy-sonarqube/ --set sonarqube.enabled=true --set sonarqube.setup.enabled=true \
-  --set sonarqube.postgres.password=x --set 'sonarqube.setup.projects[0].key=p1' --set 'sonarqube.setup.projects[0].name=P one' \
+  --set sonarqube.postgres.password=x --set sonarqube.cnpg.enabled=true --set vault.secretsEnabled=true --set 'sonarqube.setup.projects[0].key=p1' --set 'sonarqube.setup.projects[0].name=P one' \
   --set 'sonarqube.setup.projects[0].gate=Service' \
   $(for i in 1 2 3 4 5 6 7 8; do printf -- "--set sonarqube.setup.projects[%s].key=p%s --set sonarqube.setup.projects[%s].name=p%s " $i $((i + 1)) $i $((i + 1)); done) \
   --show-only templates/sonarqube-setup-job.yaml)

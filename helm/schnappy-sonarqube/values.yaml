@@ -22,30 +22,20 @@ sonarqube:
   adminPassword: ""
   token: ""
   existingSecret: ""
+  # SonarQube's database password (its JDBC password, and the CNPG cluster's owner's - Vault's sonarqube
+  # postgres_password); unused with existingSecret
   postgres:
     password: ""
-  postgresStorage:
-    size: 5Gi
-    storageClass: ""
-  postgresResources:
-    requests: { memory: "256Mi", cpu: "100m" }
-    limits: { memory: "512Mi", cpu: "1000m" }
   # SonarQube's pods: 0 while its database moves (nothing written between the copy and the switch) - and then no setup
   # Job either (it waits for SonarQube's API)
   replicas: 1
-  # the plain StatefulSet's pods (sonarqube-postgres-statefulset.yaml): 0 once SonarQube runs on CNPG - its volume kept,
-  # never started again by a sync
-  postgresReplicas: 1
-  # SonarQube's database on CloudNativePG (templates/sonarqube-cnpg.yaml): its own cluster, backed up as production's.
-  # import: its first start copies the sonarqube database from the StatefulSet above (read only) - false once SonarQube
-  # runs on it, or any re-creation of the cluster (a fix, a Velero restore) brings the copy day's data back silently.
-  # recovery: its first start from its own barman backups (recoveryServerName's; a new backupServerName then - CNPG
-  # archives into an empty one only). database: which one SonarQube uses - statefulset until the CNPG cluster has its
-  # data, then cnpg.
+  # SonarQube's database on CloudNativePG (templates/sonarqube-cnpg.yaml): its own cluster, backed up as production's -
+  # the only database SonarQube runs on (enabled with SonarQube, or the chart refuses to render). recovery: its first
+  # start from its own barman backups (recoveryServerName's; a new backupServerName then - CNPG archives into an empty
+  # one only).
   cnpg:
     enabled: false
     imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
-    import: false
     recovery: false
     recoveryServerName: ""
     storage:
@@ -60,7 +50,6 @@ sonarqube:
     backupEndpoint: ""
     backupServerName: ""
     backupRetention: 30d
-  database: statefulset
   resources:
     requests: { memory: "2Gi", cpu: "500m" }
     limits: { memory: "4Gi", cpu: "4000m" }
