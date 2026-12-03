@@ -253,6 +253,6 @@ cnpg:
   # between modes.
   ephemeral: false
   ephemeralStorageSize: 100Mi
-  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
+  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:1af62b4632729943943c9cbb1735ad9616b590c34e31c7cbf40a93078f2c2abd
   # the cluster's image - each environment's values move it
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:1af62b4632729943943c9cbb1735ad9616b590c34e31c7cbf40a93078f2c2abd
