@@ -46,8 +46,6 @@ check "SonarQube without its CNPG cluster: refused" \
   "$(sqr --set sonarqube.cnpg.enabled=false | grep -c 'execution error.*sonarqube needs sonarqube.cnpg.enabled')" 1
 check "  and SonarQube's JDBC URL CNPG's read-write service" \
   "$(printf '%s\n' "$sq" | grep -c 'jdbc:postgresql://t-schnappy-sonarqube-pg-rw:5432/sonarqube')" 1
-check "nothing of the old Postgres rendered (sonarqube-postgres: no object, no selector)" \
-  "$(sqr --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServerName=s1 | grep -c 'sonarqube-postgres') $(printf '%s\n' "$sq" | grep -c 'sonarqube-postgres')" "0 0"
 check "recovery into the server name it recovers from: refused" \
   "$(sqr --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServerName=s1 --set sonarqube.cnpg.backup=true --set sonarqube.cnpg.backupServerName=s1 | grep -c 'execution error.*a new backupServerName')" 1
 check "recovery: from barman (backup-source, the old name), its store keys there, the new name archived into" \
@@ -60,6 +58,8 @@ rec=$(sqr --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServer
 check "recovery: database sonarqube, owner sonarqube, the -owner secret (no app role beside it)" \
   "$(printf '%s\n' "$rec" | awk '/^kind: Cluster/ { c = 1 } /^---/ { c = 0 } c && /^    recovery:/ { r = 1 } r && /^      (database|owner):|^        name:/ { gsub(/^ +/, ""); printf "%s;", $0 } c && /^  storage:/ { r = 0 }')" \
   "database: sonarqube;owner: sonarqube;name: t-schnappy-sonarqube-pg-owner;"
+check "nothing of the old Postgres rendered, nor read (sonarqube-postgres, an import, an external cluster but its backups)" \
+  "$(printf '%s\n' "$sq" "$rec" | grep -c -E 'sonarqube-postgres|^      import:|externalCluster: ') $(printf '%s\n' "$rec" | grep -c '^    - name: backup-source$')" "0 1"
 check "  and its pods reach the store with backups off (a drill)" \
   "$(printf '%s\n' "$rec" | awk '/^---/ { n = 0 } /^kind: NetworkPolicy/ { k = 1 } /^kind: / && !/NetworkPolicy/ { k = 0 } k && /^  name: t-schnappy-sonarqube-pg$/ { n = 1 } n && /port: 9000/ { c++ } END { print c + 0 }')" 1
 check "the cluster's component its own (never SonarQube's); Argo never prunes or deletes it" \

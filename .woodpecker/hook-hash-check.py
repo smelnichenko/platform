@@ -23,8 +23,8 @@ CHARTS = {
                       "--set", "scyllaOperator.enabled=true", "--set", "scyllaOperator.version=x",
                       "--set", "scyllaOperator.agentVersion=x"],
     "schnappy-observability": ["--set", "clickhouse.enabled=true", "--set", "clickhouse.password=x"],
-    "schnappy-sonarqube": ["--set", "sonarqube.enabled=true", "--set", "sonarqube.postgres.password=x",
-                           "--set", "sonarqube.cnpg.enabled=true", "--set", "vault.secretsEnabled=true"],
+    "schnappy-sonarqube": ["--set", "sonarqube.enabled=true", "--set", "sonarqube.cnpg.enabled=true",
+                           "--set", "vault.secretsEnabled=true"],
     "schnappy": ["--set", "site.dnsResolver=10.43.0.10"],
 }
 HOOK = re.compile(r"(Pre|Post)?Sync\b")
