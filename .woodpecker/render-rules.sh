@@ -24,6 +24,7 @@ grep -q 'alert: KubeJobFailed' "$out/rendered-infra-rules.yaml" || { echo "infra
 grep -q 'alert: NodeFilesystemCriticallyFull' "$out/rendered-infra-rules.yaml" || { echo "node rules not rendered" >&2; exit 1; }
 grep -q 'alert: ClickHouseBackupsUnwatched' "$out/rendered-infra-rules.yaml" || { echo "ClickHouse's backup rules not rendered" >&2; exit 1; }
 grep -q 'alert: LogIngestStopped' "$out/rendered-infra-rules.yaml" || { echo "the log ingestion rule not rendered" >&2; exit 1; }
+grep -q 'alert: LogIngestRejected' "$out/rendered-infra-rules.yaml" || { echo "the log rejection rule not rendered" >&2; exit 1; }
 # the next step runs as the Prometheus image's user (nobody), not as root: it must be able to write here
 chmod -R a+rwX "$out"
 echo "rendered $(grep -c 'alert:' "$out/rendered-rules.yaml") app and $(grep -c 'alert:' "$out/rendered-infra-rules.yaml") infra alert rules"

@@ -45,7 +45,7 @@ data:
 
     [FILTER]
         Name              kubernetes
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Kube_URL          https://kubernetes.default.svc:443
         Kube_CA_File      /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
         Kube_Token_File   /var/run/secrets/kubernetes.io/serviceaccount/token
@@ -62,14 +62,14 @@ data:
     # writes empty defaults.
     [FILTER]
         Name              nest
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Operation         lift
         Nested_under      kubernetes
         Add_prefix        k8s_
 
     [FILTER]
         Name              modify
-        Match             kube.*
+        Match             kube.var.log.containers.*
         # Field renames so JSONEachRow keys match CH column names.
         Rename            log                 message
         Rename            k8s_namespace_name  namespace
@@ -85,14 +85,14 @@ data:
     # so the ClickHouse output can map them to columns.
     [FILTER]
         Name              nest
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Operation         lift
         Nested_under      log_parsed
         Add_prefix        log_parsed_
 
     [FILTER]
         Name              modify
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Rename            log_parsed_traceId trace_id
         Rename            log_parsed_spanId  span_id
         # Spring Boot / structured-JSON apps emit `level` in their
@@ -109,15 +109,35 @@ data:
     # ~99.98% of logs that aren't JSON.
     [FILTER]
         Name              lua
-        Match             kube.*
+        Match             kube.var.log.containers.*
         script            /fluent-bit/etc/extract_level.lua
         call              extract_level
 
     {{- if eq (.Values.clickhouse.enabled | toString) "true" }}
+    # One insert per flush, not one per container log file: each file's tag kept its own chunk, so the output sent
+    # 3.4 inserts/s of a median 2 rows each - a ClickHouse part apiece (12,358 an hour), ~150 of them in memory at a
+    # crash (2026-12-03: 184 broken, the table refused). Last of the filters, every record re-tagged to one tag,
+    # kube.podlogs: one chunk per 5 s flush (~0.2 inserts/s expected). The filters above match the files' own tags
+    # only, so a re-tagged record does not run through them again; the output's kube.* takes both - a record the rule
+    # misses or the emitter refuses keeps its file's tag and still ships, and a revert of this keeps the queued
+    # kube.podlogs chunks routed. The emitter's chunks on the filesystem like the inputs', under fluentbit.bufferLimit
+    # when set. In the 5.2.1 image, this rendered config through a 20 s refusal: every row delivered, ~75 an insert.
+    # Trade-offs (5.2.1's emitter): a SIGKILL loses the records queued in its memory for the next 25 ms write - about
+    # one row at this station's rate; SIGTERM publishes them. With 128 chunks up (a backlog drain) it pauses the
+    # tail until one of its own chunks is sent, so live lines wait in their files meanwhile. A drain peaked at 301 MiB
+    # anonymous memory (~4x one-chunk-per-file).
+    [FILTER]
+        Name                  rewrite_tag
+        Match                 kube.var.log.containers.*
+        Rule                  $message .* kube.podlogs false
+        Emitter_Name          podlogs
+        Emitter_Storage.type  filesystem
+        Emitter_Mem_Buf_Limit 64MB
+
     # ClickHouse — canonical log store + analytics. The `http` plugin
     # posts JSONEachRow which the ClickHouse HTTP interface accepts
     # when the URI carries an INSERT query. Filesystem-backed retry
-    # from [SERVICE] inherits to outputs.
+    # from [SERVICE] inherits to outputs. kube.*: the re-tagged kube.podlogs and any file's own tag (kept for good).
     [OUTPUT]
         Name              http
         Match             kube.*

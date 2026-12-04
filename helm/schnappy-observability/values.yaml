@@ -81,9 +81,12 @@ clickhouse:
 fluentbit:
   enabled: false
   image: cr.fluentbit.io/fluent/fluent-bit:5.2.1
+  # 512Mi: one insert per flush drains a backlog in chunks of up to ~2 MB, 128 at once - measured 301 MiB anonymous
+  # where one chunk per file peaked at 77 MiB; the rest of its 567 MiB RSS was the chunks' mapped file pages, which
+  # the kernel writes back and reclaims under the limit (no OOM through a 129-chunk drain)
   resources:
     requests: { memory: "128Mi", cpu: "50m" }
-    limits: { memory: "256Mi", cpu: "200m" }
+    limits: { memory: "512Mi", cpu: "200m" }
   # tail's positions and the filesystem buffer in this directory on the node's disk: a roll resumes where the last pod
   # stopped and sends the chunks it left. Empty: an emptyDir, both go with the pod (a roll starts at the files' ends)
   stateHostPath: ""

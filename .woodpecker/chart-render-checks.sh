@@ -327,6 +327,42 @@ sys.exit("wrongly read or left out: %s (Exclude_Path %s)" % (bad, pats) if bad e
   || fail "Fluent Bit's Exclude_Path does not leave out exactly ClickHouse's and fluent-bit's pods' files"
 fbobs --show-only templates/fluentbit-configmap.yaml | grep -Eq '^ +Exclude +.*(clickhouse|fluent-?bit)' \
   && fail "Fluent Bit filters its own and ClickHouse's lines by metadata again - Exclude_Path is the one that holds without it"
+# one insert per flush (each file's tag kept its own chunk: 3.4 inserts/s of ~2 rows - as many ClickHouse parts): the
+# last filter re-tags every record to kube.podlogs, keyed on `message` (the rename before it makes it), its emitter on
+# the filesystem like the inputs; every filter matches the files' own tags only (a re-tagged record must not run
+# through them again); the one http output's kube.* takes both - a record the rule misses still ships, and a revert
+# keeps the queued kube.podlogs chunks routed. fluent-bit's Match is a wildcard: fnmatch reads it the same
+fbobs --show-only templates/fluentbit-configmap.yaml | python3 -c '
+import fnmatch, re, sys, yaml
+conf = yaml.safe_load(sys.stdin.read())["data"]["fluent-bit.conf"]
+blocks = []
+for b in re.split(r"(?m)^(?=\s*\[)", conf):
+    lines = [l.strip() for l in b.strip().splitlines() if l.strip() and not l.strip().startswith("#")]
+    if lines:
+        blocks.append((lines[0], [tuple((l.split(None, 1) + [""])[:2]) for l in lines[1:]]))
+get = lambda kv, k: [v for kk, v in kv if kk.lower() == k.lower()]
+takes = lambda kv, tag: any(fnmatch.fnmatchcase(tag, m) for m in get(kv, "Match")) or any(re.match(m, tag) for m in get(kv, "Match_Regex"))
+FILE, RETAG = "kube.var.log.containers.app-0_ns_c-0123abcd.log", "kube.podlogs"
+filters = [kv for h, kv in blocks if h == "[FILTER]"]
+errs = []
+last = filters[-1]
+if get(last, "Name") != ["rewrite_tag"]: errs.append("the last filter is %s, not rewrite_tag" % get(last, "Name"))
+rule = (get(last, "Rule") or [""])[0].split()
+if rule != ["$message", ".*", RETAG, "false"]: errs.append("rule %s" % rule)
+if get(last, "Emitter_Storage.type") != ["filesystem"]: errs.append("emitter storage %s" % get(last, "Emitter_Storage.type"))
+again = [get(kv, "Name") for kv in filters if takes(kv, RETAG)]
+if again: errs.append("filters that would run again on re-tagged records: %s" % again)
+missed = [get(kv, "Name") for kv in filters if not takes(kv, FILE)]
+if missed: errs.append("filters not taking a file record: %s" % missed)
+rename = [i for i, kv in enumerate(filters) if get(kv, "Name") == ["modify"] and any(r.split()[:2] == ["log", "message"] for r in get(kv, "Rename"))]
+if not rename or rename[0] >= len(filters) - 1: errs.append("no rename of log to message before the re-tag")
+outs = [kv for h, kv in blocks if h == "[OUTPUT]"]
+http = [kv for kv in outs if get(kv, "Name") == ["http"]]
+if len(http) != 1: errs.append("%d http outputs (one: a second would send every row twice)" % len(http))
+elif not (takes(http[0], RETAG) and takes(http[0], FILE)): errs.append("the http output does not take both %s and a file tag" % RETAG)
+others = [get(kv, "Name") for kv in outs if kv not in http and takes(kv, RETAG)]
+if others: errs.append("other outputs take %s: %s" % (RETAG, others))
+sys.exit("; ".join(errs) if errs else 0)' || fail "Fluent Bit's one-insert-per-flush chain is not as it must be"
 
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -
