@@ -37,6 +37,9 @@ done
 # the server that answered is the chart's release (CI_STEP_IMAGE_CHECK is a copy of the step's image: the step's own
 # image: changed alone, it still read as the chart's)
 running=$(q 'select version()')
+# the broken-parts limit is ClickHouse's default (100) for every table: a raise to load a table after a crash is a
+# one-off - flags/force_restore_data at a start (LogIngestStopped.md) - never left in the config (platform #108's was)
+limit_changed=$(q "select changed from system.merge_tree_settings where name = 'max_suspicious_broken_parts'")
 # the collection through its one user, a DESCRIBE with the structure given (no read, no network): backup answers - the
 # collection loaded and granted (a missing one is refused like an ungranted one); schnappy, Grafana's Editors' user, refused
 d="DESCRIBE TABLE s3(backup_store, filename = 'x', format = 'CSV', structure = 'a String')"
@@ -58,4 +61,5 @@ kill "$server"
 [ "$collection" = "a String" ] || { echo "FAIL the named collection backup_store not loaded or not granted to backup - got '$collection'"; exit 1; }
 [ "$grants" = 1 ] || { echo "FAIL schnappy (Grafana's Editors' user) not refused the named collection backup_store"; exit 1; }
 [ "$gf_read" = 1 ] && [ "$gf_write" -ge 1 ] || { echo "FAIL Grafana's ClickHouse user: read '$gf_read', write refused $gf_write"; exit 1; }
-echo "PASS ClickHouse $running ($chart) started on the chart's config and its backup config (backup_store loaded, granted to backup alone); its $logs system logs each with a TTL (crash_log aside)"
+[ "$limit_changed" = 0 ] || { echo "FAIL max_suspicious_broken_parts set in the config - a one-off raise left in (LogIngestStopped.md: force_restore_data instead)"; exit 1; }
+echo "PASS ClickHouse $running ($chart) started on the chart's config and its backup config (backup_store loaded, granted to backup alone); its $logs system logs each with a TTL (crash_log aside); the broken-parts limit the default"

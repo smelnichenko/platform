@@ -50,9 +50,9 @@ ssh ten 'sudo du -sh /var/lib/fluent-bit'
 ## Broken parts
 
 ClickHouse logs `Suspiciously many (N parts, 0.00 B in total) broken parts` and refuses `logs.podlogs` at its start.
-The limit that applies is `max_suspicious_broken_parts`: the server's `<merge_tree>` value in
-`files/clickhouse-config.xml` (300 since platform #108), unless the table carries its own (`SHOW CREATE TABLE`). The
-count is the table's, at one start. Raise it through git, or at once - a production write, the operator's OK first:
+The limit that applies is `max_suspicious_broken_parts`: ClickHouse's default, 100 (`files/clickhouse-config.xml`
+sets none; CI checks it stays so), unless the table carries its own (`SHOW CREATE TABLE`). The count is the table's, at
+one start. Load the table at once - a production write, the operator's OK first:
 
 ```bash
 kubectl -n schnappy-infra exec schnappy-clickhouse-0 -c clickhouse -- touch /var/lib/clickhouse/flags/force_restore_data
