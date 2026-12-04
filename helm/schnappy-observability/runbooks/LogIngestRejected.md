@@ -18,7 +18,7 @@ them and [LogIngestStopped](LogIngestStopped.md) follows within 25 minutes.
 ```bash
 # which code, and how many (Prometheus)
 sum by (response_code) (increase(istio_requests_total{reporter="source", source_workload="schnappy-fluentbit",
-  destination_service_name="schnappy-clickhouse", response_code=~"4.."}[15m]))
+  destination_service_name="schnappy-clickhouse", response_code=~"4..", response_code!~"408|429"}[15m]))
 # ClickHouse's reason: fluent-bit prints it on the line after the status
 kubectl -n schnappy-infra logs ds/schnappy-fluentbit -c fluent-bit --since=30m | grep -A1 'HTTP status=4' | tail -6
 # ClickHouse's side
@@ -32,8 +32,9 @@ kubectl -n schnappy-infra exec schnappy-clickhouse-0 -c clickhouse -- clickhouse
 |---|---|---|
 | 403, every insert | the password changed under a running fluent-bit (Vault rotated it, the pod kept the old one) | roll fluent-bit so it reads the current secret |
 | 404, every insert | `logs.podlogs` or the `logs` database is missing: ClickHouse restored or rebuilt, its init Job not run yet | let the init Job run (or re-run it); the table must exist before inserts |
-| 400, now and then | a record ClickHouse cannot parse (duplicate keys, a timestamp it cannot read, a lone surrogate, cut JSON) | find the pod from the line after the status and fix what it writes; one 400 cost one flush |
+| 400, now and then | a record ClickHouse cannot parse (duplicate keys, a timestamp it cannot read, a lone surrogate, cut JSON) | ClickHouse's parse error (the line after the status, and `system.text_log`) quotes the row at fault - its `kubernetes` fields name the pod; fix what it writes. One 400 cost one flush |
 
 ## Verify resolved
 
-No 4xx in the query above for 15 minutes, and 2xx answers keep coming (LogIngestStopped silent).
+No 4xx in the query above for 15 minutes (408 and 429 are retried and left out), and 2xx answers keep coming
+(LogIngestStopped silent).

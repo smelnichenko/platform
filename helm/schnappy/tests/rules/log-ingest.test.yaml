@@ -3,7 +3,8 @@
 # held 15m - fires LogIngestStopped: failures
 # alone (ClickHouse up but refusing, 2026-12-03) and the series gone (a stopped server, no sender) alike; 2xx beside
 # failures, and a stop one evaluation short of the hold, do not. LogIngestRejected: any 4xx but 408/429 (never retried,
-# the chunk dropped) fires at once and holds 15m; a new series' first event too.
+# the chunk dropped) fires at once and holds 15m; a new series' first event too, judged series by series and across
+# a hole in the data.
 rule_files:
   - rendered-infra-rules.yaml
 
@@ -246,5 +247,54 @@ tests:
               runbook_url: "https://runbooks.pmon.dev/LogIngestRejected"
               summary: "ClickHouse refused fluent-bit's inserts with a 4xx: those logs are lost"
       - eval_time: 36m
+        alertname: LogIngestRejected
+        exp_alerts: []
+
+  # a 404 series' first event at 21m while an old 400 series (flat since a refusal long ago) exists all along: the new
+  # series is judged by itself - firing; and a 429 series born at 21m beside them stays out (retried)
+  - interval: 1m
+    input_series:
+      - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="200"}'
+        values: '0+240x40'
+      - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="400"}'
+        values: '1x40'
+      - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="404"}'
+        values: '_x21 1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: LogIngestRejected
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: LogIngestRejected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/LogIngestRejected"
+              summary: "ClickHouse refused fluent-bit's inserts with a 4xx: those logs are lost"
+  - interval: 1m
+    input_series:
+      - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="200"}'
+        values: '0+240x40'
+      - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="429"}'
+        values: '_x21 1x20'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: LogIngestRejected
+        exp_alerts: []
+
+  # an old 400 series through an 8-minute hole in the data (Prometheus down, 21m-28m): back after it, it is no new
+  # series - nothing (the bare count-unless-offset form fired here from 37m)
+  - interval: 1m
+    input_series:
+      - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="200"}'
+        values: '0+240x20 _x8 2400+240x31'
+      - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="400"}'
+        values: '1x20 _x8 1x31'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: LogIngestRejected
+        exp_alerts: []
+      - eval_time: 40m
         alertname: LogIngestRejected
         exp_alerts: []
