@@ -327,6 +327,35 @@ sys.exit("wrongly read or left out: %s (Exclude_Path %s)" % (bad, pats) if bad e
   || fail "Fluent Bit's Exclude_Path does not leave out exactly ClickHouse's and fluent-bit's pods' files"
 fbobs --show-only templates/fluentbit-configmap.yaml | grep -Eq '^ +Exclude +.*(clickhouse|fluent-?bit)' \
   && fail "Fluent Bit filters its own and ClickHouse's lines by metadata again - Exclude_Path is the one that holds without it"
+# one insert per flush (each file's tag kept its own chunk: 3.4 inserts/s of ~2 rows - as many ClickHouse parts): the
+# last filter re-tags every record to one tag, keyed on `message` (the rename before it makes it), its emitter on the
+# filesystem like the inputs; the output takes that tag and the files' own (a record the rule misses, the chunks on
+# disk under them when this rolls)
+fbobs --show-only templates/fluentbit-configmap.yaml | python3 -c '
+import re, sys, yaml
+conf = yaml.safe_load(sys.stdin.read())["data"]["fluent-bit.conf"]
+blocks = []
+for b in re.split(r"(?m)^(?=\s*\[)", conf):
+    lines = [l.strip() for l in b.strip().splitlines() if l.strip() and not l.strip().startswith("#")]
+    if lines:
+        blocks.append((lines[0], [tuple((l.split(None, 1) + [""])[:2]) for l in lines[1:]]))
+get = lambda kv, k: [v for kk, v in kv if kk.lower() == k.lower()]
+filters = [kv for h, kv in blocks if h == "[FILTER]"]
+last = filters[-1]
+rename = [i for i, kv in enumerate(filters) if get(kv, "Name") == ["modify"] and "log                 message".split() == get(kv, "Rename")[0].split()[:2]]
+errs = []
+if get(last, "Name") != ["rewrite_tag"]: errs.append("the last filter is %s, not rewrite_tag" % get(last, "Name"))
+if get(last, "Match") != ["kube.*"]: errs.append("rewrite_tag matches %s" % get(last, "Match"))
+rule = (get(last, "Rule") or [""])[0].split()
+if len(rule) != 4 or rule[0] != "$message" or rule[2] != "podlogs" or rule[3] != "false": errs.append("rule %s" % rule)
+if get(last, "Emitter_Storage.type") != ["filesystem"]: errs.append("emitter storage %s" % get(last, "Emitter_Storage.type"))
+if not rename or rename[0] >= len(filters) - 1: errs.append("no rename of log to message before it")
+out = [kv for h, kv in blocks if h == "[OUTPUT]" and get(kv, "Name") == ["http"]]
+rx = get(out[0], "Match_Regex") if out else []
+if get(out[0], "Match") if out else True: errs.append("the output matches by Match, not Match_Regex")
+if not rx or not all(re.fullmatch(rx[0], t) for t in ("podlogs", "kube.var.log.containers.a_b_c-0123.log")) or re.fullmatch(rx[0], "other"):
+    errs.append("output Match_Regex %s" % rx)
+sys.exit("; ".join(errs) if errs else 0)' || fail "Fluent Bit's one-insert-per-flush chain is not as it must be"
 
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -

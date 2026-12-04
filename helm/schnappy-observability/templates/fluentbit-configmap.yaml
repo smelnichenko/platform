@@ -114,13 +114,27 @@ data:
         call              extract_level
 
     {{- if eq (.Values.clickhouse.enabled | toString) "true" }}
+    # One insert per flush, not one per container log file: each file's tag kept its own chunk, so the output sent
+    # 3.4 inserts/s of a median 2 rows each - a ClickHouse part apiece (12,358 an hour), ~150 of them in memory at a
+    # crash (2026-12-03: 184 broken, the table refused). Last of the filters, every record re-tagged to one tag:
+    # 0.24 inserts/s of ~80 rows in the 5.2.1 image. The emitter's chunks on the filesystem like the inputs', so a
+    # ClickHouse outage queues them on disk under the output's limit (a 30 s refusal: 0 of 2,040 rows lost).
+    [FILTER]
+        Name                  rewrite_tag
+        Match                 kube.*
+        Rule                  $message .* podlogs false
+        Emitter_Name          podlogs
+        Emitter_Storage.type  filesystem
+        Emitter_Mem_Buf_Limit 64MB
+
     # ClickHouse — canonical log store + analytics. The `http` plugin
     # posts JSONEachRow which the ClickHouse HTTP interface accepts
     # when the URI carries an INSERT query. Filesystem-backed retry
-    # from [SERVICE] inherits to outputs.
+    # from [SERVICE] inherits to outputs. kube.* too: a record without the message
+    # re-tagging keys on, and the chunks already on disk under those tags when this rolls, still ship.
     [OUTPUT]
         Name              http
-        Match             kube.*
+        Match_Regex       ^(podlogs|kube\..+)$
         Host              {{ include "schnappy.clickhouse.serviceName" . }}.{{ .Release.Namespace }}.svc
         Port              8123
         URI               /?database=logs&date_time_input_format=best_effort&query=INSERT+INTO+logs.podlogs+FORMAT+JSONEachRow
