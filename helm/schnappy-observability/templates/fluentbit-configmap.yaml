@@ -122,6 +122,10 @@ data:
     # misses or the emitter refuses keeps its file's tag and still ships, and a revert of this keeps the queued
     # kube.podlogs chunks routed. The emitter's chunks on the filesystem like the inputs', under fluentbit.bufferLimit
     # when set. In the 5.2.1 image, this rendered config through a 20 s refusal: every row delivered, ~75 an insert.
+    # Trade-offs (5.2.1's emitter): a SIGKILL loses the records queued in its memory for the next 25 ms write - about
+    # one row at this station's rate; SIGTERM publishes them. With 128 chunks up (a backlog drain) it pauses the
+    # tail until one of its own chunks is sent, so live lines wait in their files meanwhile. A drain peaked at 301 MiB
+    # anonymous memory (~4x one-chunk-per-file).
     [FILTER]
         Name                  rewrite_tag
         Match                 kube.var.log.containers.*

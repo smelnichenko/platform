@@ -66,6 +66,22 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/LogIngestPartlyRefused"
             summary: "Most of fluent-bit's inserts into ClickHouse refused for 30 minutes"
+        # an insert refused with a 4xx is never retried (408 and 429 are): fluent-bit drops the chunk at once, and one
+        # insert carries a whole flush of every pod's lines, so one refusal loses all of them. 15 days back: none in
+        # 5.4M inserts. The likely ones are 403 (the password changed under a running pod) and 404 (the table gone, or
+        # not made yet by the init Job); those refuse every insert and LogIngestStopped follows - this says so at the
+        # first. Held by the 15m window. The second term is a series' first event, which increase() cannot see (after
+        # a scrape gap over 5 min an old 4xx series reads as new for as long).
+        - alert: LogIngestRejected
+          expr: >-
+            sum(increase(istio_requests_total{ {{- $ingest }}, response_code=~"4..", response_code!~"408|429"}[15m])) > 0
+            or (count(istio_requests_total{ {{- $ingest }}, response_code=~"4..", response_code!~"408|429"})
+              unless count(istio_requests_total{ {{- $ingest }}, response_code=~"4..", response_code!~"408|429"} offset 15m))
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LogIngestRejected"
+            summary: "ClickHouse refused fluent-bit's inserts with a 4xx: those logs are lost"
         {{- end }}
 
     - name: infra-certificates
