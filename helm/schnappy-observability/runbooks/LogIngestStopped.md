@@ -17,7 +17,7 @@ No pod log reaches ClickHouse or Grafana. What happens to the refused logs depen
 - **5xx, 503 UH, a connection error:** fluent-bit keeps the chunk in its disk buffer on ten (`/var/lib/fluent-bit`,
   512M) and retries without limit; at the usual rate that lasts many hours, then the oldest chunks are evicted - lost.
 - **4xx (404 a missing table, 403 a wrong password):** fluent-bit drops the chunk at once, never retried - every
-  minute of it is lost. Act now.
+  minute of it is lost (a chunk is one 5 s flush of every pod's lines). Act now.
 
 Lines ClickHouse answered just before a hard reset of ten can be lost too: its inserts are not fsynced.
 

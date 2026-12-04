@@ -45,7 +45,7 @@ data:
 
     [FILTER]
         Name              kubernetes
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Kube_URL          https://kubernetes.default.svc:443
         Kube_CA_File      /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
         Kube_Token_File   /var/run/secrets/kubernetes.io/serviceaccount/token
@@ -62,14 +62,14 @@ data:
     # writes empty defaults.
     [FILTER]
         Name              nest
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Operation         lift
         Nested_under      kubernetes
         Add_prefix        k8s_
 
     [FILTER]
         Name              modify
-        Match             kube.*
+        Match             kube.var.log.containers.*
         # Field renames so JSONEachRow keys match CH column names.
         Rename            log                 message
         Rename            k8s_namespace_name  namespace
@@ -85,14 +85,14 @@ data:
     # so the ClickHouse output can map them to columns.
     [FILTER]
         Name              nest
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Operation         lift
         Nested_under      log_parsed
         Add_prefix        log_parsed_
 
     [FILTER]
         Name              modify
-        Match             kube.*
+        Match             kube.var.log.containers.*
         Rename            log_parsed_traceId trace_id
         Rename            log_parsed_spanId  span_id
         # Spring Boot / structured-JSON apps emit `level` in their
@@ -109,20 +109,23 @@ data:
     # ~99.98% of logs that aren't JSON.
     [FILTER]
         Name              lua
-        Match             kube.*
+        Match             kube.var.log.containers.*
         script            /fluent-bit/etc/extract_level.lua
         call              extract_level
 
     {{- if eq (.Values.clickhouse.enabled | toString) "true" }}
     # One insert per flush, not one per container log file: each file's tag kept its own chunk, so the output sent
     # 3.4 inserts/s of a median 2 rows each - a ClickHouse part apiece (12,358 an hour), ~150 of them in memory at a
-    # crash (2026-12-03: 184 broken, the table refused). Last of the filters, every record re-tagged to one tag:
-    # 0.24 inserts/s of ~80 rows in the 5.2.1 image. The emitter's chunks on the filesystem like the inputs', so a
-    # ClickHouse outage queues them on disk under the output's limit (a 30 s refusal: 0 of 2,040 rows lost).
+    # crash (2026-12-03: 184 broken, the table refused). Last of the filters, every record re-tagged to one tag,
+    # kube.podlogs: one chunk per 5 s flush (~0.2 inserts/s expected). The filters above match the files' own tags
+    # only, so a re-tagged record does not run through them again; the output's kube.* takes both - a record the rule
+    # misses or the emitter refuses keeps its file's tag and still ships, and a revert of this keeps the queued
+    # kube.podlogs chunks routed. The emitter's chunks on the filesystem like the inputs', under fluentbit.bufferLimit
+    # when set. In the 5.2.1 image, this rendered config through a 20 s refusal: every row delivered, ~75 an insert.
     [FILTER]
         Name                  rewrite_tag
-        Match                 kube.*
-        Rule                  $message .* podlogs false
+        Match                 kube.var.log.containers.*
+        Rule                  $message .* kube.podlogs false
         Emitter_Name          podlogs
         Emitter_Storage.type  filesystem
         Emitter_Mem_Buf_Limit 64MB
@@ -130,11 +133,10 @@ data:
     # ClickHouse — canonical log store + analytics. The `http` plugin
     # posts JSONEachRow which the ClickHouse HTTP interface accepts
     # when the URI carries an INSERT query. Filesystem-backed retry
-    # from [SERVICE] inherits to outputs. kube.* too: a record without the message
-    # re-tagging keys on, and the chunks already on disk under those tags when this rolls, still ship.
+    # from [SERVICE] inherits to outputs. kube.*: the re-tagged kube.podlogs and any file's own tag (kept for good).
     [OUTPUT]
         Name              http
-        Match_Regex       ^(podlogs|kube\..+)$
+        Match             kube.*
         Host              {{ include "schnappy.clickhouse.serviceName" . }}.{{ .Release.Namespace }}.svc
         Port              8123
         URI               /?database=logs&date_time_input_format=best_effort&query=INSERT+INTO+logs.podlogs+FORMAT+JSONEachRow
