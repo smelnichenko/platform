@@ -1,6 +1,6 @@
 #!/bin/sh
 # Hyperfoil's load and stress run.sh, as the chart renders them, against stubs: the run's exit is Hyperfoil's, and a report
-# not written or not uploaded fails it too (the job's status is the run's - platform #101: a failed run had read green).
+# not written or not uploaded fails it too (the job's status is the run's: a failed run had read green, 2026-12-02).
 # Run from the repo root (CI's helm-lint step); helm, python3 + PyYAML, sh.
 set -u
 W=$PWD; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; cd "$T"

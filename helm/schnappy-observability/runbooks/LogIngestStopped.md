@@ -54,19 +54,24 @@ ssh ten 'sudo du -sh /var/lib/fluent-bit'
 ## Broken parts
 
 ClickHouse logs `Suspiciously many (N parts, 0.00 B in total) broken parts` and refuses `logs.podlogs` at its start.
-The limit that applies is `max_suspicious_broken_parts`: ClickHouse's default, 100 (`files/clickhouse-config.xml`
-sets none; CI checks it stays so), unless the table carries its own (`SHOW CREATE TABLE`). The count is the table's, at
-one start. With inserts fsynced (above) a hard reset breaks only the merged parts of its last ~35 s - a few, far
-under 100; a count near the limit means the table lost its fsync settings (`SHOW CREATE TABLE`). Load the table at
-once - a production write, the operator's OK first:
+The limits that apply are `max_suspicious_broken_parts` and its byte guard `max_suspicious_broken_parts_bytes`:
+ClickHouse's defaults, 100 parts and 1 GiB (`files/clickhouse-config.xml` sets neither; CI checks it stays so), unless
+the table carries its own (`SHOW CREATE TABLE`). The count is the table's, at one start.
+
+With inserts fsynced (above) a hard reset breaks only the merged parts of its last ~35 s: up to about 9 at today's rate
+(0.2 inserts/s), and they need not be 0 B. Even with fsync lost it would be about 25. A count above a few dozen: check
+`SHOW CREATE TABLE` (the fsync settings) and the insert rate (the 2xx rate in First steps, normally ~0.2/s); with both
+right, suspect the disk. Read N and the bytes in the message first: far above what ~35 s writes (about 9 parts, at
+most ~120 MB merged) means stop and look before loading. Load the table at once - a production write, the operator's
+OK first:
 
 ```bash
 kubectl -n schnappy-infra exec schnappy-clickhouse-0 -c clickhouse -- touch /var/lib/clickhouse/flags/force_restore_data
 kubectl -n schnappy-infra delete pod schnappy-clickhouse-0
 ```
 
-One start skips the checks for every table, then ClickHouse removes the flag. The broken parts go to `detached/` and
-stay there.
+One start skips the sanity checks for every table, then ClickHouse removes the flag. The broken parts go to
+`detached/` and stay there (`ALTER TABLE ... ATTACH PART` puts one back).
 
 ## Verify resolved
 
