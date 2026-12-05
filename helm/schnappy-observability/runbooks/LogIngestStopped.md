@@ -20,7 +20,8 @@ No pod log reaches ClickHouse or Grafana. What happens to the refused logs depen
   minute of it is lost (a chunk is one 5 s flush of every pod's lines). Act now; LogIngestRejected fired at the first
   ([LogIngestRejected](LogIngestRejected.md)).
 
-Lines ClickHouse answered just before a hard reset of ten can be lost too: its inserts are not fsynced.
+A hard reset of ten does not lose lines ClickHouse had answered: each insert into `logs.podlogs` fsyncs its part before
+the answer (`fsync_after_insert`, set in `files/clickhouse-logs-schema.sql`).
 
 ## First steps
 

@@ -45,3 +45,19 @@ ALTER TABLE logs.podlogs
     ADD COLUMN IF NOT EXISTS span_id  LowCardinality(String) DEFAULT '';
 ALTER TABLE logs.podlogs
     ADD INDEX IF NOT EXISTS idx_trace_id trace_id TYPE bloom_filter GRANULARITY 4;
+
+-- An insert ClickHouse has answered is on the disk: each new part's files and its
+-- directory fsynced before the answer. Without it a hard reset of ten lost lines
+-- fluent-bit had already been told were stored, and left their parts broken
+-- (2026-12-03: 184 of them, over the limit, and the table did not load).
+-- Here, not in the CREATE, so a new table and the one already on ten take it
+-- from one statement; a table setting, metadata only, no restart. Merges are left
+-- unsynced: a merge's source parts are kept 8 minutes after it (old_parts_lifetime,
+-- 480 s), longer than the kernel holds data unwritten, for exactly this.
+-- Cost: an insert syncs 19 files and 3 directories (platform CI); on a
+-- workstation's disk an insert went 1.7 -> 40 ms (2026-12-04); on ten, at 0.2
+-- inserts/s, a few more drive flushes a second.
+-- Undo: take this ALTER out (the init Job applies it at every sync), then
+-- ALTER TABLE logs.podlogs RESET SETTING fsync_after_insert, fsync_part_directory
+ALTER TABLE logs.podlogs
+    MODIFY SETTING fsync_after_insert = 1, fsync_part_directory = 1;
