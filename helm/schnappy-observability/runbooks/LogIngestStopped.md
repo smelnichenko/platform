@@ -56,7 +56,9 @@ ssh ten 'sudo du -sh /var/lib/fluent-bit'
 ClickHouse logs `Suspiciously many (N parts, 0.00 B in total) broken parts` and refuses `logs.podlogs` at its start.
 The limit that applies is `max_suspicious_broken_parts`: ClickHouse's default, 100 (`files/clickhouse-config.xml`
 sets none; CI checks it stays so), unless the table carries its own (`SHOW CREATE TABLE`). The count is the table's, at
-one start. Load the table at once - a production write, the operator's OK first:
+one start. With inserts fsynced (above) a hard reset breaks only the merged parts of its last ~35 s - a few, far
+under 100; a count near the limit means the table lost its fsync settings (`SHOW CREATE TABLE`). Load the table at
+once - a production write, the operator's OK first:
 
 ```bash
 kubectl -n schnappy-infra exec schnappy-clickhouse-0 -c clickhouse -- touch /var/lib/clickhouse/flags/force_restore_data

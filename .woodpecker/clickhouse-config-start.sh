@@ -41,7 +41,7 @@ done
 running=$(q 'select version()')
 # the broken-parts limit is ClickHouse's default (100) for every table: a raise to load a table after a crash is a
 # one-off - flags/force_restore_data at a start (LogIngestStopped.md) - never left in the config (platform #108's was)
-limit_changed=$(q "select changed from system.merge_tree_settings where name = 'max_suspicious_broken_parts'")
+limit_changed=$(q "select changed from system.merge_tree_settings where name = 'max_suspicious_broken_parts'" 2>&1) || true
 # the collection through its one user, a DESCRIBE with the structure given (no read, no network): backup answers - the
 # collection loaded and granted (a missing one is refused like an ungranted one); schnappy, Grafana's Editors' user, refused
 d="DESCRIBE TABLE s3(backup_store, filename = 'x', format = 'CSV', structure = 'a String')"
