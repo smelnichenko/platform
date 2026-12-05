@@ -39,6 +39,10 @@ done
 # the server that answered is the chart's release (CI_STEP_IMAGE_CHECK is a copy of the step's image: the step's own
 # image: changed alone, it still read as the chart's)
 running=$(q 'select version()')
+# the broken-parts limits (count 100, bytes 1 GiB) are ClickHouse's defaults for every table: a raise to load a table
+# after a crash is a one-off - flags/force_restore_data at a start (LogIngestStopped.md) - never left in the config
+# (2026-12-03's was) or in logs.podlogs' own settings (read after the schema runs, below)
+limit_changed=$(q "select countIf(changed) from system.merge_tree_settings where name like 'max\\_suspicious\\_broken\\_parts%'" 2>&1) || true
 # the collection through its one user, a DESCRIBE with the structure given (no read, no network): backup answers - the
 # collection loaded and granted (a missing one is refused like an ungranted one); schnappy, Grafana's Editors' user, refused
 d="DESCRIBE TABLE s3(backup_store, filename = 'x', format = 'CSV', structure = 'a String')"
@@ -96,4 +100,6 @@ done
 set -- $syncs
 [ "$files" -ge 1 ] && [ "${1:-0}" -ge "$files" ] && [ "${2:-0}" -ge 1 ] \
   || { echo "FAIL fluent-bit's insert into logs.podlogs synced ${1:-no} files of its part's $files and ${2:-no} directories - it must sync every file and the directory ${insert_err:+(the insert: $insert_err)}"; exit 1; }
-echo "PASS ClickHouse $running ($chart) started on the chart's config and its backup config (backup_store loaded, granted to backup alone); its $logs system logs each with a TTL (crash_log aside); the logs schema applied on a new server and on the table as on ten, fluent-bit's insert synced $1 files of its part's $files and $2 directories"
+[ "$limit_changed" = 0 ] || { echo "FAIL max_suspicious_broken_parts(_bytes) set in the config, even to the default - a one-off raise left in? (LogIngestStopped.md: force_restore_data instead) - $limit_changed set"; exit 1; }
+case "$new_settings$ten_settings" in *max_suspicious_broken_parts*) echo "FAIL logs.podlogs carries its own max_suspicious_broken_parts - a one-off raise left in the schema: '$ten_settings'"; exit 1 ;; esac
+echo "PASS ClickHouse $running ($chart) started on the chart's config and its backup config (backup_store loaded, granted to backup alone); its $logs system logs each with a TTL (crash_log aside); the logs schema applied on a new server and on the table as on ten, fluent-bit's insert synced $1 files of its part's $files and $2 directories; the broken-parts limit the default"
