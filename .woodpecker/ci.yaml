@@ -84,7 +84,7 @@ steps:
       HOME: /tmp  # no user of its own in the image: a home it can write
 
   # ClickHouse started on the chart's config in the chart's image: a config it refuses fails here, not at production's
-  # restart; every system log it keeps has a TTL (the script says why)
+  # restart (the script says what else it checks, and why)
   - name: clickhouse-config-start
     image: clickhouse/clickhouse-server:26.8.53.10-alpine
     environment:

@@ -1,5 +1,5 @@
--- Log storage schema. Runs idempotently via the post-install
--- Helm hook (clickhouse-init-job).
+-- Log storage schema. Runs idempotently via the clickhouse-init Job, a
+-- post-install/post-upgrade hook: Argo runs it at every sync.
 --
 -- The TTL clause references __TTL_DAYS__ which the init Job substitutes
 -- from .Values.clickhouse.retention.days at apply time (sed -i in the
@@ -45,3 +45,24 @@ ALTER TABLE logs.podlogs
     ADD COLUMN IF NOT EXISTS span_id  LowCardinality(String) DEFAULT '';
 ALTER TABLE logs.podlogs
     ADD INDEX IF NOT EXISTS idx_trace_id trace_id TYPE bloom_filter GRANULARITY 4;
+
+-- An insert ClickHouse has answered is on the disk: each new part's files and its
+-- directory fsynced before the answer (on ext4, ten's, a directory's fsync also
+-- commits the journal that holds the part's rename). Without it a hard reset of
+-- ten lost lines fluent-bit had already been told were stored, and left their
+-- parts broken (2026-12-03: 184 of them, 0 B, over the limit of 100; the table did
+-- not load).
+-- Here, not in the CREATE, so a new table and the one already on ten take it
+-- from one statement; a table setting, metadata only, no restart. A merge's files
+-- stay unsynced (fsync_part_directory syncs its directory): its source parts are
+-- kept 480 s after it (old_parts_lifetime), and a broken merged part is replaced by
+-- them at the next start. That relies on the kernel's writeback, about 35 s here
+-- (2026-12-03: the last line kept was written 35 s before the reset), which nothing
+-- bounds; min_compressed_bytes_to_fsync_after_merge would.
+-- Cost: every file of an insert's part and its directories synced, on the data
+-- volume ten's other stateful pods share (CI prints the counts per insert).
+-- Undo through git: this ALTER replaced by
+-- ALTER TABLE logs.podlogs RESET SETTING fsync_after_insert, fsync_part_directory
+-- (a no-op once reset), which the init Job applies at the next sync.
+ALTER TABLE logs.podlogs
+    MODIFY SETTING fsync_after_insert = 1, fsync_part_directory = 1;

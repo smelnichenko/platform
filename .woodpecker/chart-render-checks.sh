@@ -1181,6 +1181,34 @@ if (gw["metadata"].get("annotations") or {}).get("networking.istio.io/service-ty
 PY_GATEWAY_OPTIONS
 chinit=$(helm template t helm/schnappy-observability/ --set clickhouse.enabled=true \
   --show-only templates/clickhouse-init-job.yaml | awk '/^kind: Job$/ {j=1} /^---/ {j=0} j')
+# the logs schema reaches ClickHouse as written (the ConfigMap and the Job as rendered: chcfg, chinit). clickhouse-config-
+# start applies files/clickhouse-logs-schema.sql in ClickHouse; on ten the init Job applies the ConfigMap's logs-schema.sql
+# - that file byte for byte, mounted at /sql, copied, its TTL put in, run whole. A Job that stopped applying it, or a key
+# serving another file, left logs.podlogs without fsync with every check green (2026-12-05)
+printf '%s\n---\n%s\n' "$chcfg" "$chinit" > .ci-out/ch-schema-path.yaml
+python3 - .ci-out/ch-schema-path.yaml helm/schnappy-observability/files/clickhouse-logs-schema.sql <<'PY_CH_SCHEMA' \
+  || fail "the logs schema does not reach ClickHouse as written"
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+cm = next(d for d in docs if d["kind"] == "ConfigMap")
+pod = next(d for d in docs if d["kind"] == "Job")["spec"]["template"]["spec"]
+if cm["data"].get("logs-schema.sql", "").rstrip("\n") != open(sys.argv[2]).read().rstrip("\n"):
+    sys.exit("the ConfigMap's logs-schema.sql is not files/clickhouse-logs-schema.sql")
+vol = next((v for v in pod["volumes"] if v["name"] == "sql"), {}).get("configMap", {})
+if vol.get("name") != cm["metadata"]["name"] or {"key": "logs-schema.sql", "path": "logs-schema.sql"} not in vol.get("items", []):
+    sys.exit("the init Job's sql volume is not the ConfigMap's logs-schema.sql: %s" % vol)
+c = pod["containers"][0]
+if not any(m["name"] == "sql" and m["mountPath"] == "/sql" for m in c["volumeMounts"]):
+    sys.exit("the init Job does not mount its sql volume at /sql")
+lines = [l.strip() for l in c["command"][-1].splitlines()]
+def at(pred):
+    return next((i for i, l in enumerate(lines) if pred(l)), -1)
+cp = at(lambda l: l == "cp /sql/logs-schema.sql /tmp/logs-schema.sql")
+ttl = at(lambda l: l.startswith("sed -i ") and "__TTL_DAYS__" in l and l.endswith(" /tmp/logs-schema.sql"))
+run = at(lambda l: l.startswith("clickhouse-client ") and l.endswith(" --multiquery < /tmp/logs-schema.sql"))
+if not 0 <= cp < ttl < run:
+    sys.exit("the init Job does not copy /sql/logs-schema.sql, put its TTL in and run it whole (lines %d, %d, %d)" % (cp, ttl, run))
+PY_CH_SCHEMA
 # five databases, production's count: the deadline grows with them
 users=$(helm template t helm/schnappy-data/ --set cnpg.enabled=true --set 'postgres.databases[0].name=a' \
   --set 'postgres.databases[1].name=b' --set 'postgres.databases[2].name=c' --set 'postgres.databases[3].name=d' \
