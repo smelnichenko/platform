@@ -137,7 +137,8 @@ spec:
             - { name: config, mountPath: /etc/clickhouse-server/users.d/50-backup-user.xml, subPath: backup-user.xml }
             {{- end }}
             - { name: env, mountPath: /env, readOnly: true }
-          # a new release's first start loads every table's parts (53 GB on ten): 10 minutes before liveness counts
+          # a new release's first start loads every table's parts: 29 s on 2026-11-23 (15 GB), 4-10 s on a plain restart;
+          # 10 minutes before liveness counts, for a store that grows or a start that renames system tables
           startupProbe:
             httpGet: { path: /ping, port: 8123 }
             periodSeconds: 10

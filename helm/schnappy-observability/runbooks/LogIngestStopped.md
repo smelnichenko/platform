@@ -71,7 +71,8 @@ kubectl -n schnappy-infra delete pod schnappy-clickhouse-0
 ```
 
 One start skips the sanity checks for every table, then ClickHouse removes the flag. The broken parts go to
-`detached/` and stay there (`ALTER TABLE ... ATTACH PART` puts one back).
+`detached/` and stay there (`ALTER TABLE ... ATTACH PART` puts one back). Platform CI drills this path on the chart's
+ClickHouse (`clickhouse-force-restore-drill`): 105 empty broken parts refused at a start, loaded with the flag.
 
 ## Verify resolved
 
