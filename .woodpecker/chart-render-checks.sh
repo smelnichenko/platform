@@ -901,8 +901,8 @@ PY_JOB_DIGESTS
 # init container of every Job and CronJob pod rendered here, by digest. Three are a server's own image by tag, each held
 # to that server by a check of its own: ScyllaDB's (the schema Job's cqlsh at the ScyllaCluster's version - the operator
 # runs it by tag; scylla-version-check.sh), Kafka's tools (apache/kafka at strimzi.kafkaVersion - kafka-backup.yaml
-# refuses another tag) and ClickHouse's (clickhouse.image, the StatefulSet's - clickhouse-config-start.sh holds CI's
-# step image to it by string). And hyperfoil's, our own build its CD pushes as latest (hyperfoil's .woodpecker/cd.yaml),
+# refuses another tag) and ClickHouse's (clickhouse.image, the StatefulSet's - clickhouse-config-start.sh and
+# clickhouse-force-restore-drill.sh hold CI's step images to it by string). And hyperfoil's, our own build its CD pushes as latest (hyperfoil's .woodpecker/cd.yaml),
 # held to its newest build by imagePullPolicy Always: unset, a CronJob keeps the default it got at creation (IfNotPresent
 # under a pinned tag) and each run took the node's cached older build (production's hyperfoil-load, until 2026-12-02)
 helm template t helm/schnappy-test/ --set smokeTest.enabled=true > .ci-out/jobs-st.yaml \

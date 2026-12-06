@@ -103,6 +103,7 @@ steps:
       CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.53.10-alpine
     commands:
       - sh .woodpecker/clickhouse-force-restore-drill.sh
+    depends_on: [clickhouse-config-start] # one ClickHouse at a time: each sizes itself to the node's memory
     backend_options:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101 }  # clickhouse's own user
