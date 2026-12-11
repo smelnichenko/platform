@@ -78,7 +78,7 @@ spec:
     spec:
       containers:
         - name: blackbox
-          image: prom/blackbox-exporter:v0.29.1
+          image: prom/blackbox-exporter:v0.30.0
           args:
             - --config.file=/etc/blackbox/blackbox.yml
             - --web.listen-address=:9115
