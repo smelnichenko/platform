@@ -139,7 +139,7 @@ kafka:
 scylla:
   enabled: true
   # the legacy StatefulSet's; with the operator each environment sets it (its schema Job's cqlsh, the cluster's version)
-  image: scylladb/scylla:2026.2.11
+  image: scylladb/scylla:2026.2.12
   replicas: 1
   args:
     - "--smp=2"
@@ -200,7 +200,7 @@ strimzi:
     keep: 7
     toolsImage: ""
     # by digest as well as tag (a Docker Hub tag can move; infra pins rclone so): Renovate moves both
-    rcloneImage: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    rcloneImage: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
 
 # CloudNativePG operator (replaces custom postgres Deployment)
 # ScyllaDB Operator (replaces manual scylla StatefulSet)
@@ -253,6 +253,6 @@ cnpg:
   # between modes.
   ephemeral: false
   ephemeralStorageSize: 100Mi
-  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
+  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28
   # the cluster's image - each environment's values move it
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28
