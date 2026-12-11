@@ -1,9 +1,9 @@
 #!/bin/sh
 # Runs two hook scripts as rendered (.ci-out/{scylla-schema,preview-cleanup}.sh, written by
-# chart-render-checks.sh) against stub cqlsh, kubectl and wget, per scenario. What each must guarantee: a failed or
+# chart-render-checks.sh) against stub cqlsh and kubectl, per scenario. What each must guarantee: a failed or
 # timed-out call fails the hook - before set -e they ran on to "done" and reported success. The Scylla schema takes a
 # column that exists already as done, nothing else; preview cleanup tells a "no"
-# from can-i (skipped, said) from a failure of the check, the list, a delete or the Keycloak lookup. Each run its own limit.
+# from can-i (skipped, said) from a failure of the check, the list or a delete. Each run its own limit.
 set -u
 for s in scylla-schema preview-cleanup; do
   [ -s ".ci-out/$s.sh" ] || { echo "hook scripts test: FAIL: .ci-out/$s.sh missing (run chart-render-checks.sh)" >&2; exit 1; }
@@ -43,20 +43,14 @@ case "$*" in
   *"patch svc"*) if has patch-fails; then echo "error: timed out" >&2; exit 1; fi; echo "service/x patched" ;;
 esac
 STUB
-cat > "$work/bin/wget" <<'STUB'
-#!/bin/sh
-echo "wget $*" >> "$CALLS"
-case " $SCENARIO " in *" lookup-fails "*) case "$*" in *clientId=*) echo "wget: server returned error: HTTP/1.1 503" >&2; exit 1 ;; esac ;; esac
-case "$*" in *clientId=*) echo '[{"id":"abc-123","clientId":"preview-pr-7"}]' ;; esac
-STUB
 printf '#!/bin/sh\nexit 0\n' > "$work/bin/sleep"
-chmod +x "$work/bin/cqlsh" "$work/bin/kubectl" "$work/bin/wget" "$work/bin/sleep"
+chmod +x "$work/bin/cqlsh" "$work/bin/kubectl" "$work/bin/sleep"
 run() {  # run <script> <scenario words>: the script's exit status (its own limit); its calls logged
   script=$1; shift
   name=$script-$(echo "$*" | tr ' ' '_')
   : > "$work/$name.calls"
   PATH="$work/bin:$PATH" CALLS="$work/$name.calls" SCENARIO="$*" PR_NUMBER=7 SHARED_KAFKA_NS=kafka \
-    KEYCLOAK_REALM_URL=http://kc/admin/realms/r KEYCLOAK_ADMIN_TOKEN=t timeout 60 sh ".ci-out/$script.sh" \
+    timeout 60 sh ".ci-out/$script.sh" \
     > "$work/$name.out" 2>&1
 }
 calls() { grep -c -- "$3" "$work/$1-$(echo "$2" | tr ' ' '_').calls"; }
@@ -75,16 +69,17 @@ done
 # preview cleanup: its own pr-7 topics deleted, another PR's kept; a "no" skips them, said; every failure fails it
 run preview-cleanup ok; rc=$?
 [ "$rc" = 0 ] && [ "$(calls preview-cleanup ok ' delete kafkatopic')" = 2 ] && [ "$(calls preview-cleanup ok 'pr-8-chat')" = 0 ] \
-  && [ "$(calls preview-cleanup ok 'method=DELETE')" = 1 ] \
   || fail "preview cleanup: a clean run exited $rc or deleted the wrong things: $(cat "$work/preview-cleanup-ok.calls")"
 run preview-cleanup can-i-no; rc=$?
 [ "$rc" = 0 ] && [ "$(calls preview-cleanup can-i-no 'get kafkatopics')" = 0 ] && out preview-cleanup can-i-no | grep -q "no right" \
   || fail "preview cleanup: a \"no\" from can-i not skipped and said (rc $rc)"
-for sc in can-i-errors list-fails delete-fails lookup-fails; do
+for sc in can-i-errors list-fails delete-fails; do
   run preview-cleanup $sc; rc=$?
   [ "$rc" != 0 ] && [ "$rc" != 124 ] || fail "preview cleanup, $sc: exited $rc - a failure read as nothing to do"
   ! out preview-cleanup $sc | grep -q "preview cleanup done" || fail "preview cleanup, $sc: said done"
 done
-[ "$(calls preview-cleanup lookup-fails 'method=DELETE')" = 0 ] || fail "preview cleanup: a failed lookup went on to delete"
+# no Keycloak step (2026-12-03): nothing makes a preview-pr-N client, and BusyBox wget's missing --method=DELETE could
+# only have failed the PreDelete hook - and with it the preview's deletion
+! grep -qiE 'keycloak|wget' .ci-out/preview-cleanup.sh || fail "the preview cleanup script still calls Keycloak or wget"
 
 echo "hook scripts test: OK"

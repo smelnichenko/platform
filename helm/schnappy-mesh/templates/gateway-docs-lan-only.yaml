@@ -8,8 +8,8 @@
 # One DENY for the docs paths under every API prefix, any host, from any source outside the allowed
 # ranges — the same shape as the host rule beside it. Istio paths match exact, prefix (x*) or suffix
 # (*x): a prefix per API root covers the document, its groups and the UI's files. A doubled slash
-# (/api/masi//api-docs) passes these prefixes - Istio merges no slashes - and the services close that form
-# themselves: Spring Security's firewall refuses a raw // (seen 2026-12-02: every root's //api-docs 401/403).
+# (/api/masi//api-docs) meets these prefixes merged - the mesh merges slashes (infra's istiod meshConfig
+# pathNormalization MERGE_SLASHES, 2026-12-03) - and the services' Spring firewall refuses a raw // besides.
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
