@@ -1023,6 +1023,15 @@ ap t-schnappy-admin-http | grep -q 'sa/t-schnappy-masi$' || fail "admin-http doe
 mh=$(ap t-schnappy-masi-http)
 echo "$mh" | grep -q 'schnappy-infra-gateway-istio$' || fail "masi-http does not admit the gateway"
 [ "$(echo "$mh" | grep -c 'sa/t-schnappy-')" = 1 ] || fail "masi-http must admit no in-mesh service caller (only gateway, prometheus, hyperfoil)"
+# Centrifugo: the gateway reaches the WebSocket path alone - its admin UI, server API and /metrics share the port (from
+# 2026-04-25 to 2026-12-11 the policy named istio-system, where no gateway runs, and every browser got 403)
+ap t-schnappy-centrifugo > .ci-out/centrifugo-ap.yaml
+helm template t helm/schnappy-realtime/ --set centrifugo.externalSecret.enabled=true --set gateway.enabled=true \
+  --set gateway.name=g --set gateway.namespace=n --set gateway.hosts.app=app.example > .ci-out/realtime.yaml || fail "schnappy-realtime did not render with its gateway"
+python3 .woodpecker/realtime-edge.py .ci-out/centrifugo-ap.yaml .ci-out/realtime.yaml || fail "Centrifugo's edge (above)"
+helm template t helm/schnappy-realtime/ --set centrifugo.externalSecret.enabled=true --set gateway.enabled=true \
+  --set gateway.name=g --set gateway.namespace=n > /dev/null 2>&1 \
+  && fail "schnappy-realtime renders a gateway without the app's host: no page could connect"
 bh=$(ap t-schnappy-masi-browser-http)
 [ -n "$bh" ] || fail "masi-browser AuthorizationPolicy not rendered"
 [ "$(echo "$bh" | grep -c 'cluster.local/')" = 1 ] && echo "$bh" | grep -q 'sa/t-schnappy-masi$' && echo "$bh" | grep -q 'ports: \["3000"\]' \

@@ -9,6 +9,10 @@
      WebSocket endpoint is /connection/websocket; we strip /realtime so
      the upstream sees the canonical path. Lets us reuse the wildcard
      cert + DNS for pmon.dev rather than provisioning a new hostname.
+
+  Either way that one path, exactly: Centrifugo serves its admin UI, its
+  server API and /metrics on the same port, and a prefix would put them on
+  the internet (the mesh's policy for the gateway names the path too).
 */ -}}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -27,7 +31,7 @@ spec:
     - {{ .Values.gateway.hosts.realtime | quote }}
   rules:
     - matches:
-        - { path: { type: PathPrefix, value: / } }
+        - { path: { type: Exact, value: /connection/websocket } }
       backendRefs:
         - { name: {{ include "schnappy.centrifugo.serviceName" . }}, port: 8000 }
   {{- else if .Values.gateway.hosts.app }}
@@ -35,13 +39,13 @@ spec:
     - {{ .Values.gateway.hosts.app | quote }}
   rules:
     - matches:
-        - { path: { type: PathPrefix, value: {{ .Values.gateway.pathPrefix | default "/realtime" | quote }} } }
+        - { path: { type: Exact, value: "{{ .Values.gateway.pathPrefix | default "/realtime" }}/connection/websocket" } }
       filters:
         - type: URLRewrite
           urlRewrite:
             path:
-              type: ReplacePrefixMatch
-              replacePrefixMatch: /
+              type: ReplaceFullPath
+              replaceFullPath: /connection/websocket
       backendRefs:
         - { name: {{ include "schnappy.centrifugo.serviceName" . }}, port: 8000 }
   {{- end }}

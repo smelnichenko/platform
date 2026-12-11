@@ -26,6 +26,12 @@ data:
       enabled: true
 
     client:
+      {{- if .Values.gateway.enabled }}
+      # The pages a browser may connect from: the app's own. With none set Centrifugo refuses every browser ("not
+      # authorized due to empty allowed_origins"); a client that sends no Origin is let through to the token check.
+      allowed_origins:
+        - {{ printf "https://%s" (required "gateway.hosts.app: the app whose pages connect" .Values.gateway.hosts.app) | quote }}
+      {{- end }}
       # Connection JWT verified against Keycloak's JWKS — same Keycloak
       # access token the SPA already holds.
       token:
