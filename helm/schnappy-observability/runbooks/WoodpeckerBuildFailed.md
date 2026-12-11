@@ -43,8 +43,9 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 Push a fix → next build succeeds:
 
 ```bash
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- "http://localhost:9090/api/v1/query?query=woodpecker_pipeline_count{repo=\"$REPO\"}"
+# through the API server's service proxy - Prometheus's image has no shell tools (distroless)
+q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "woodpecker_pipeline_count{repo=\"$REPO\"}")
+kubectl get --raw "/api/v1/namespaces/schnappy-infra/services/schnappy-prometheus:9090/proxy/api/v1/query?query=$q"
 ```
 shows `status=success` count incrementing without a new `status=failure` increment.
 

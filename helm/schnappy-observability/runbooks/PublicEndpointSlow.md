@@ -16,8 +16,9 @@ User-visible. All traffic to that hostname feels sluggish. Mobile / lossy connec
 curl -w '\ntime: dns=%{time_namelookup} conn=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' -s -o /dev/null https://$INSTANCE/
 
 # Where's the time going?
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- "http://localhost:9090/api/v1/query?query=probe_http_duration_seconds{instance=\"$INSTANCE\"}" | python3 -m json.tool
+# (through the API server's service proxy - Prometheus's image has no shell tools)
+q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "probe_http_duration_seconds{instance=\"$INSTANCE\"}")
+kubectl get --raw "/api/v1/namespaces/schnappy-infra/services/schnappy-prometheus:9090/proxy/api/v1/query?query=$q" | python3 -m json.tool
 ```
 
 ## Common causes

@@ -16,8 +16,7 @@ When you stop seeing it, the alerting pipeline is broken:
 ## Verify the chain (manually, periodically)
 
 ```bash
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- 'http://localhost:9090/api/v1/alerts' | python3 -c '
+kubectl get --raw '/api/v1/namespaces/schnappy-infra/services/schnappy-prometheus:9090/proxy/api/v1/alerts' | python3 -c '
 import json,sys
 d=json.load(sys.stdin)
 print([a["labels"]["alertname"] for a in d["data"]["alerts"] if a["labels"]["alertname"]=="Watchdog"])

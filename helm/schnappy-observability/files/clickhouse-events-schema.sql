@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS events.all
 ENGINE = MergeTree
 PARTITION BY toYYYYMM(ts)
 ORDER BY (service, type, ts)
-TTL ts + INTERVAL __EVT_TTL_DAYS__ DAY DELETE;
+TTL toDateTime(ts) + INTERVAL __EVT_TTL_DAYS__ DAY DELETE;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS events.ingest TO events.all AS
 SELECT * FROM events.kafka_stream;
