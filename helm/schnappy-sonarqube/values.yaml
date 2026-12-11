@@ -17,7 +17,7 @@ gateway:
 
 sonarqube:
   enabled: false
-  image: sonarqube:26.11.0.134175-community
+  image: sonarqube:26.12.0.136340-community
   javaOpts: "-Xms512m -Xmx512m"
   # the Secret SonarQube reads (its JDBC password, admin password and token): written by the ExternalSecret from Vault's
   # sonarqube entry - the name, or <fullname>-sonarqube when empty
