@@ -14,9 +14,12 @@ else
   va create-user --access "$OWNER_ACCESS_KEY" --secret "$OWNER_SECRET_KEY" --role user
 fi
 buckets=$(va list-buckets)
-if printf '%s\n' "$buckets" | awk 'NR > 2 && NF { print $1 }' | grep -qxF "$BUCKET"; then
-  va change-bucket-owner --bucket "$BUCKET" --owner "$OWNER_ACCESS_KEY"
-else
-  va create-bucket --bucket "$BUCKET" --owner "$OWNER_ACCESS_KEY"
-fi
+held=$(printf '%s\n' "$buckets" | awk -v b="$BUCKET" 'NR > 2 && $1 == b { print "owner=" $2 }')
+case "$held" in
+  "") va create-bucket --bucket "$BUCKET" --owner "$OWNER_ACCESS_KEY" ;;
+  # its own already: left alone - a change of owner, to the same one too, deletes the bucket's policy (its public read),
+  # and this runs with every sync
+  "owner=$OWNER_ACCESS_KEY") ;;
+  *) va change-bucket-owner --bucket "$BUCKET" --owner "$OWNER_ACCESS_KEY" ;;
+esac
 echo "$BUCKET: owned by its account (role user)"

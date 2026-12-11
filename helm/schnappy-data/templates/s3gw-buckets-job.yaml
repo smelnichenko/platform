@@ -40,8 +40,8 @@ spec:
       {{- if .Values.s3gw.bucketOwners }}
       {{- if not .Values.vault.secretsEnabled }}{{ fail "s3gw.bucketOwners needs vault.secretsEnabled: each owner's key is an ExternalSecret of its Vault entry" }}{{ end }}
       # each bucket owner's account made or updated and given its bucket (files/s3gw-bucket-owner.sh, versitygw's own
-      # admin CLI in the gateway's image); either order would do - the script makes a missing bucket, root sets its
-      # policy below on a bucket it does not own. A failed owner step fails the hook, the other buckets with it
+      # admin CLI in the gateway's image) BEFORE root sets the bucket's policy below: a change of owner deletes the
+      # policy. A failed owner step fails the hook, the other buckets with it
       initContainers:
         {{- range $i, $o := .Values.s3gw.bucketOwners }}
         - name: owner-{{ $i }}

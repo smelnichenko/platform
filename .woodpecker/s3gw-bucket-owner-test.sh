@@ -1,7 +1,7 @@
 #!/bin/sh
 # schnappy-data's files/s3gw-bucket-owner.sh (the s3gw bucket hook's owner container) against a stub versitygw: an
-# account made when missing and updated when present (by its exact access key), its bucket given to it or made with it as
-# owner, every admin call through timeout to the gateway's endpoint, and a failed call stops it (set -eu) before the
+# account made when missing and updated when present (by its exact access key), its bucket given to it, made with it as
+# owner, or left alone when it is its own already, every admin call through timeout to the gateway's endpoint, and a failed call stops it (set -eu) before the
 # next step. The exit status is the verdict.
 set -u
 script=helm/schnappy-data/files/s3gw-bucket-owner.sh
@@ -17,7 +17,8 @@ STUB
 cat > "$T/bin/versitygw" <<'STUB'
 #!/bin/sh
 # versitygw admin --endpoint-url <url> <subcommand> ...: the subcommand logged; list-users and list-buckets print the
-# gateway's tables (USERS, BUCKETS: the first column's names); FAIL_ON=<subcommand> fails that one
+# gateway's tables (USERS the first column's names, BUCKETS <name>[:<owner>], rootkey's without one); FAIL_ON=<subcommand>
+# fails that one
 [ "$1" = admin ] && [ "$2" = --endpoint-url ] || { echo "unexpected call: $*" >&2; exit 9; }
 url=$3; sub=$4; shift 4
 echo "$sub url=$url $*" >> "$LOG"
@@ -26,7 +27,7 @@ case $sub in
   list-users) printf 'Account  Role  UserID  GroupID  ProjectID\n-------  ----  ------  -------  ---------\n'
     for u in $USERS; do printf '%s  user  0  0  0\n' "$u"; done; echo ;;
   list-buckets) printf 'Bucket  Owner\n-------  ----\n'
-    for b in $BUCKETS; do printf '%s  rootkey\n' "$b"; done; echo ;;
+    for b in $BUCKETS; do case $b in *:*) printf '%s  %s\n' "${b%%:*}" "${b#*:}" ;; *) printf '%s  rootkey\n' "$b" ;; esac; done; echo ;;
 esac
 exit 0
 STUB
@@ -46,6 +47,8 @@ run() {
 run "a new account, its bucket there: made, the bucket given to it" "" "reports other" "" 0 "list-users;create-user;list-buckets;change-bucket-owner;"
 run "the account there: its secret and role set (a rotation reaches it), not made again" "hfkey" "reports" "" 0 "list-users;update-user;list-buckets;change-bucket-owner;"
 run "its bucket missing: made with the account as owner" "hfkey" "other" "" 0 "list-users;update-user;list-buckets;create-bucket;"
+run "its bucket its own already: left alone (a change of owner would delete the bucket's policy)" "hfkey" "reports:hfkey other" "" 0 "list-users;update-user;list-buckets;"
+run "its bucket another's whose name holds its key: given to it" "hfkey" "reports:hfkey2" "" 0 "list-users;update-user;list-buckets;change-bucket-owner;"
 run "another account whose name holds its key (xhfkey, hfkey2): not taken for it" "xhfkey hfkey2" "xreports reports2" "" 0 "list-users;create-user;list-buckets;create-bucket;"
 run "the user list unreadable: stops, nothing made" "" "reports" "list-users" 1 "list-users;"
 run "the account not made: stops before its bucket" "" "reports" "create-user" 1 "list-users;create-user;"
