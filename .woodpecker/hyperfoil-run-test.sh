@@ -19,21 +19,24 @@ mkdir -p bench bin t; touch bench/load-test.hf.yaml bench/stress-test.hf.yaml
 P=$(printf '{"sub":"u-1","email":"e@x.y"}' | base64 | tr -d '=\n'); TOK="h.$P.s"
 printf '#!/bin/sh\necho "{\\"access_token\\":\\"%s\\"}"\n' "$TOK" > bin/curl
 printf '#!/bin/sh\n[ "$HF_REPORT" = 1 ] && echo "<html>" > %s/t/report\nexit $HF_RC\n' "$T" > hf.sh
-# rclone's report upload (copy) and its index upload (copyto) fail apart: each must fail the run on its own
-printf '#!/bin/sh\ncase "$1" in lsf) exit 0;; copy) exit $COPY_RC;; copyto) exit $COPYTO_RC;; esac\nexit 0\n' > bin/rclone
+# rclone's report upload (copy), its listing (lsf) and its index upload (copyto) fail apart: each must fail the run on its
+# own; a listing lists one report, and the index's upload is logged (a refused listing must never publish an index)
+printf '#!/bin/sh\ncase "$1" in lsf) [ "$LSF_RC" = 0 ] || exit $LSF_RC; echo "2026-12-03_030411/";; copy) exit $COPY_RC;; copyto) cp "$2" %s/t/published; exit $COPYTO_RC;; esac\nexit 0\n' "$T" > bin/rclone
 chmod +x bin/curl bin/rclone hf.sh
 fails=0
 for n in load stress; do
-  # Hyperfoil's exit, its report written, the report's upload, the index's upload -> the run's exit
-  for c in "0 1 0 0 0" "1 1 0 0 1" "0 0 0 0 1" "0 1 1 0 1" "0 1 0 1 1"; do
+  # Hyperfoil's exit, its report written, the report's upload, the index's upload, the listing -> the run's exit, and
+  # whether an index was published (1: with the listed report in it)
+  for c in "0 1 0 0 0 0 1" "1 1 0 0 0 1 1" "0 0 0 0 0 1 0" "0 1 1 0 0 1 1" "0 1 0 1 0 1 1" "0 1 0 0 3 1 0"; do
     set -- $c
     rm -rf t; mkdir t
-    out=$(PATH="$T/bin:$PATH" HF_RC=$1 HF_REPORT=$2 COPY_RC=$3 COPYTO_RC=$4 MINIO_USER=m MINIO_PASSWORD=p KEYCLOAK_URL=k \
+    out=$(PATH="$T/bin:$PATH" HF_RC=$1 HF_REPORT=$2 COPY_RC=$3 COPYTO_RC=$4 LSF_RC=$5 MINIO_USER=m MINIO_PASSWORD=p KEYCLOAK_URL=k \
           K6_CLIENT_SECRET=s MONITOR_URL=http://m CHAT_URL=http://c CHESS_URL=http://h REPORTS_URL=r REPORT_PREFIX=stress \
           sh "$T/$n.sh" 2>&1); rc=$?
-    want=$5
-    [ "$rc" -eq "$want" ] && r=PASS || { r=FAIL; fails=$((fails+1)); }
-    echo "$r $n: hyperfoil rc=$1 report=$2 upload rc=$3 index rc=$4 -> exit $rc (want $want) $(echo "$out" | grep ERROR | tr '\n' ' ')"
+    want=$6
+    pub=0; grep -q '2026-12-03_030411/index.html' t/published 2>/dev/null && pub=1
+    [ "$rc" -eq "$want" ] && [ "$pub" -eq "$7" ] && r=PASS || { r=FAIL; fails=$((fails+1)); }
+    echo "$r $n: hyperfoil rc=$1 report=$2 upload rc=$3 index rc=$4 listing rc=$5 -> exit $rc (want $want), index published $pub (want $7) $(echo "$out" | grep ERROR | tr '\n' ' ')"
   done
 done
 echo "hyperfoil-run: $([ $fails = 0 ] && echo ALL-PASS || echo "$fails FAILED")"

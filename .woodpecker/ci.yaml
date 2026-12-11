@@ -40,6 +40,8 @@ steps:
       - sh .woodpecker/mesh-checkers-test.sh
       # Hyperfoil's run scripts: each failure (Hyperfoil's, no report, the upload's) fails the job
       - sh .woodpecker/hyperfoil-run-test.sh
+      # the s3gw bucket hook's owner script against a stub versitygw: an account made or updated, its bucket given
+      - sh .woodpecker/s3gw-bucket-owner-test.sh
       # the sonarqube setup hook's script, as rendered, against a stub SonarQube and Vault
       - sh .woodpecker/sonarqube-setup-script-test.sh
       # the Scylla schema, gateway patch and preview cleanup hooks' scripts, as rendered, against stub tools
@@ -86,9 +88,9 @@ steps:
   # ClickHouse started on the chart's config in the chart's image: a config it refuses fails here, not at production's
   # restart (the script says what else it checks, and why)
   - name: clickhouse-config-start
-    image: clickhouse/clickhouse-server:26.8.53.10-alpine
+    image: clickhouse/clickhouse-server:26.8.61.11-alpine
     environment:
-      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.53.10-alpine
+      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.61.11-alpine
     commands:
       - sh .woodpecker/clickhouse-config-start.sh
     backend_options:
@@ -98,9 +100,9 @@ steps:
   # the runbook's way back for a table ClickHouse refuses at its start (LogIngestStopped, Broken parts), drilled on the
   # chart's image and config: the force_restore_data flag loads a table with more empty broken parts than the limit
   - name: clickhouse-force-restore-drill
-    image: clickhouse/clickhouse-server:26.8.53.10-alpine
+    image: clickhouse/clickhouse-server:26.8.61.11-alpine
     environment:
-      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.53.10-alpine
+      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.61.11-alpine
     commands:
       - sh .woodpecker/clickhouse-force-restore-drill.sh
     depends_on: [clickhouse-config-start] # one ClickHouse at a time: each sizes itself to the node's memory
@@ -135,9 +137,9 @@ steps:
   # values files): its delete path runs only past KEEP backups, which the copy never holds - exercised here, not first on
   # production's night 8 (the wave-patches review, 2026-11-28; the script says what it seeds)
   - name: backup-prune-rclone
-    image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     environment:
-      CI_STEP_IMAGE_CHECK: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+      CI_STEP_IMAGE_CHECK: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
       HOME: /tmp  # no user of its own in the image: a home it can write
     commands:
       - sh .woodpecker/backup-prune-rclone-test.sh

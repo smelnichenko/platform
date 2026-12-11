@@ -89,12 +89,12 @@ spec:
                   valueFrom:
                     secretKeyRef:
                       name: {{ .Values.hyperfoil.clientSecretName }}
-                      key: MINIO_ROOT_USER
+                      key: S3_ACCESS_KEY
                 - name: MINIO_PASSWORD
                   valueFrom:
                     secretKeyRef:
                       name: {{ .Values.hyperfoil.clientSecretName }}
-                      key: MINIO_ROOT_PASSWORD
+                      key: S3_SECRET_KEY
                 {{- end }}
               volumeMounts:
                 - name: benchmarks

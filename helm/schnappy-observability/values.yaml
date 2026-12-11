@@ -26,7 +26,7 @@ gateway:
 # Both backends can be on simultaneously during cutover.
 clickhouse:
   enabled: false
-  image: clickhouse/clickhouse-server:26.8.53.10-alpine
+  image: clickhouse/clickhouse-server:26.8.61.11-alpine
   password: ""
   existingSecret: ""
   resources:
@@ -60,7 +60,7 @@ clickhouse:
     bucket: clickhouse-backups
     keep: 7
     # by digest as well as tag (a Docker Hub tag can move; infra pins rclone so): Renovate moves both
-    rcloneImage: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    rcloneImage: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
   # Realtime envelope archive: events database fed by Kafka, gives
   # analytics + replay over the same publication stream Centrifugo
   # fans out. Enable in tandem with the schnappy-realtime chart.
@@ -114,7 +114,7 @@ mimir:
   enabled: false
   # production's own (infra clusters/production/schnappy-observability/values.yaml): a default no environment runs
   # drifted unseen - Grafana 12.4.2, Mimir 2.17.8, Tempo 2.7.2 while production ran 13/3/3 (found 2026-11-15)
-  image: grafana/mimir:3.2.6
+  image: grafana/mimir:3.2.7
   retention: 90d
   minioSecret: schnappy-minio
   resources:
@@ -129,7 +129,7 @@ mimir:
 # Grafana Tempo (distributed tracing)
 tempo:
   enabled: false
-  image: grafana/tempo:3.1.1  # production's own (see mimir.image)
+  image: grafana/tempo:3.1.2  # production's own (see mimir.image)
   retention: 336h
   minioSecret: schnappy-minio
   # Single-replica (PVC for WAL is RWO local-path). Stress 11 (with
@@ -171,7 +171,7 @@ alertmanager:
 # kube-state-metrics
 kubeStateMetrics:
   enabled: false
-  image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0
+  image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0
   resources:
     requests: { memory: "64Mi", cpu: "25m" }
     limits: { memory: "256Mi", cpu: "200m" }
@@ -191,7 +191,7 @@ pushgateway:
 # Grafana
 grafana:
   enabled: false
-  image: grafana/grafana:13.3.2  # production's own (see mimir.image)
+  image: grafana/grafana:13.4.0  # production's own (see mimir.image)
   # GF_PLUGINS_PREINSTALL_AUTO_UPDATE (a value removed: Grafana's own default). Grafana 13 on this chart's read-only
   # root filesystem needs false (grafana-deployment.yaml says why) - production's value too
   pluginsPreinstallAutoUpdate: false
@@ -210,7 +210,7 @@ grafana:
   database: sqlite
   cnpg:
     enabled: false
-    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
+    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:12865265f2a0f5bb63c3acd644bc8dc6c3bdf688e7c8a6cf77978d69bfbfca28
     storage:
       size: 1Gi
       storageClass: ""

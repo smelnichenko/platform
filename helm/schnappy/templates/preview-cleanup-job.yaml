@@ -1,7 +1,7 @@
 {{- if and .Values.previewMode .Values.previewNumber -}}
 # Pre-delete hook that prunes per-PR shared resources that the chart
 # created prefixes for but doesn't own the lifecycle of (Kafka topics
-# on the shared cluster, Scylla keyspaces, Keycloak client).
+# on the shared cluster; Scylla keyspaces are logged for a manual cleanup).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -90,18 +90,6 @@ spec:
                   name: schnappy-shared-scylla
                   key: SCYLLA_PASSWORD
                   optional: true
-            - name: KEYCLOAK_REALM_URL
-              valueFrom:
-                secretKeyRef:
-                  name: schnappy-shared-keycloak
-                  key: KEYCLOAK_REALM_URL
-                  optional: true
-            - name: KEYCLOAK_ADMIN_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: schnappy-shared-keycloak
-                  key: KEYCLOAK_ADMIN_TOKEN
-                  optional: true
           command:
             - sh
             - -c
@@ -124,18 +112,6 @@ spec:
                 # cqlsh isn't in alpine/k8s; use a one-shot cqlsh image as a sidecar
                 # in a follow-up if this becomes load-bearing. For now just log.
                 echo "[note] scylla keyspace pr_${PR_NUMBER}_ left for manual cleanup"
-              fi
-              # Keycloak client
-              if [ -n "${KEYCLOAK_REALM_URL:-}" ] && [ -n "${KEYCLOAK_ADMIN_TOKEN:-}" ]; then
-                CLIENT_ID="preview-pr-${PR_NUMBER}"
-                # the answer read before it is searched: a failed lookup fails the hook, never "no client"
-                CLIENTS=$(wget -T 10 -qO- --header="Authorization: Bearer $KEYCLOAK_ADMIN_TOKEN" \
-                  "$KEYCLOAK_REALM_URL/clients?clientId=$CLIENT_ID")
-                cid=$(echo "$CLIENTS" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
-                if [ -n "$cid" ]; then
-                  wget -T 10 -qO- --method=DELETE --header="Authorization: Bearer $KEYCLOAK_ADMIN_TOKEN" \
-                    "$KEYCLOAK_REALM_URL/clients/$cid" > /dev/null
-                fi
               fi
               echo "preview cleanup done for pr-${PR_NUMBER}"
           securityContext:

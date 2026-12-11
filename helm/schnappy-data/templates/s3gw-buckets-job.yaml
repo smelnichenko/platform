@@ -19,23 +19,87 @@ spec:
   # two passes (a failed call restarts the pass) of every aws call - each bucket's head and create, each policy, the
   # listing - each at its worst: 40 s to start aws-cli (~37 s a call on a loaded node, where 120 s ran out) and its
   # two attempts of a 5 s connect and a 15 s read; and 120 s for the pod to start (chart-render-checks derives the same)
-  activeDeadlineSeconds: {{ add 120 (mul 160 (add 1 (len .Values.s3gw.publicReadBuckets) (mul 2 (len .Values.s3gw.buckets)))) }}
+  # and each bucket owner's container (bucketOwners): two passes of its four admin calls at their 20 s bound
+  activeDeadlineSeconds: {{ add 120 (mul 160 (add 1 (len .Values.s3gw.publicReadBuckets) (mul 2 (len .Values.s3gw.buckets)))) (mul 160 (len .Values.s3gw.bucketOwners)) }}
   template:
     metadata:
       annotations:
         sidecar.istio.io/inject: "false"
       labels:
-        {{- include "schnappy.s3gw.selectorLabels" . | nindent 8 }}
+        {{- /* the base selector labels and a component of its own - never s3gw's (its Service and policy would take the
+        Job's pod); the s3gw policy admits component s3gw-buckets */}}
+        {{- include "schnappy.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: s3gw-buckets
         velero.io/exclude-from-backup: "true"
     spec:
       restartPolicy: OnFailure
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       serviceAccountName: {{ include "schnappy.fullname" . }}-s3gw
+      {{- if .Values.s3gw.bucketOwners }}
+      {{- if not .Values.vault.secretsEnabled }}{{ fail "s3gw.bucketOwners needs vault.secretsEnabled: each owner's key is an ExternalSecret of its Vault entry" }}{{ end }}
+      # each bucket owner's account made or updated and given its bucket (files/s3gw-bucket-owner.sh, versitygw's own
+      # admin CLI in the gateway's image) BEFORE root sets the bucket's policy below: a change of owner deletes the
+      # policy. A failed owner step fails the hook, the other buckets with it
+      initContainers:
+        {{- range $i, $o := .Values.s3gw.bucketOwners }}
+        - name: owner-{{ $i }}
+          image: {{ $.Values.s3gw.image }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              {{- $.Files.Get "files/s3gw-bucket-owner.sh" | nindent 14 }}
+          env:
+            - name: HOME
+              value: /tmp
+            - name: S3_ENDPOINT
+              value: "http://{{ include "schnappy.fullname" $ }}-s3gw:9000"
+            - name: BUCKET
+              value: {{ $o.bucket | quote }}
+            - name: ADMIN_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "schnappy.s3gw.secretName" $ }}
+                  key: ACCESS_KEY
+            - name: ADMIN_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "schnappy.s3gw.secretName" $ }}
+                  key: SECRET_KEY
+            - name: OWNER_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "schnappy.fullname" $ }}-s3gw-owner-{{ $o.bucket }}
+                  key: ACCESS_KEY
+            - name: OWNER_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "schnappy.fullname" $ }}-s3gw-owner-{{ $o.bucket }}
+                  key: SECRET_KEY
+          # a Go binary starting in milliseconds, but each call bounded at 20 s: CPU by request on a loaded node
+          resources:
+            requests: { cpu: 100m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+        {{- end }}
+      {{- end }}
       containers:
         - name: create-buckets
           # AWS's own CLI, not MinIO's mc: MinIO withdrew the mc images on 2026-09-24 (quay.io 401, docker.io
           # gone). aws-cli, unlike rclone, also sets the bucket policy a public-read bucket needs.
-          image: amazon/aws-cli:2.43.2@sha256:a78e90514d530c381797ce712a684c3213a0ef12b984837891041aa35766fd49
+          image: amazon/aws-cli:2.43.7@sha256:7c55c4b0a46756763006bc78766dcbcbb30f1642f26a5ec73b31af255bff12bd
           resources:
             requests: { cpu: 500m, memory: 64Mi }
             # aws-cli is a Python program: its start-up needs CPU - a node shares it by request when loaded
