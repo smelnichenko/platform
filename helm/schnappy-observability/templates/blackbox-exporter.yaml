@@ -49,6 +49,9 @@ data:
         http:
           preferred_ip_protocol: ip4
           valid_status_codes: [403]
+          # the gateway's own refusal (Envoy's RBAC body) - a service answering 403 itself (admin's, a role missing)
+          # would otherwise pass for a LAN-only rule that is gone; every probe answered it on 2026-12-03
+          fail_if_body_not_matches_regexp: ["RBAC: access denied"]
           follow_redirects: false
           method: GET
           fail_if_not_ssl: true
@@ -75,7 +78,7 @@ spec:
     spec:
       containers:
         - name: blackbox
-          image: prom/blackbox-exporter:v0.29.1
+          image: prom/blackbox-exporter:v0.30.0
           args:
             - --config.file=/etc/blackbox/blackbox.yml
             - --web.listen-address=:9115

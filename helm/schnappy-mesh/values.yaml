@@ -82,8 +82,9 @@ gatewayLanOnly:
   allowedCidrs: []
   # Paths, on every host, served only to clients inside allowedCidrs (gateway-paths-lan-only.yaml): exact, a prefix
   # (x*) or a suffix (*x), matched on the path as Istio normalizes it - a letter's %-escape decoded, ./ and ../
-  # resolved, a backslash made a slash, the query left out, case kept - but with a doubled slash kept as sent (Istio
-  # merges no slashes). An environment's own decision, in its values (production: infra's schnappy-infra-mesh).
+  # resolved, a backslash made a slash, consecutive slashes merged (infra's istiod meshConfig pathNormalization
+  # MERGE_SLASHES), the query left out, case kept. An environment's own decision, in its values (production: infra's
+  # schnappy-infra-mesh).
   paths: []
 
 # Every service's API root at the gateway. Under each: the OpenAPI document and Swagger UI answer LAN callers only

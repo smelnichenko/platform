@@ -14,8 +14,8 @@ That target's metrics are gone for the duration. Alerts depending on those metri
 
 ```bash
 # Why is this target down? lastError tells you
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- 'http://localhost:9090/api/v1/targets?state=active' | python3 -c "
+# (through the API server's service proxy - Prometheus's image has no shell tools)
+kubectl get --raw '/api/v1/namespaces/schnappy-infra/services/schnappy-prometheus:9090/proxy/api/v1/targets?state=active' | python3 -c "
 import json,sys
 d=json.load(sys.stdin)
 for t in d['data']['activeTargets']:

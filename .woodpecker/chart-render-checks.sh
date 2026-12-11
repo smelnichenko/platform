@@ -142,8 +142,11 @@ monitors=$(helm template t helm/schnappy-observability/ $probe --show-only templ
 echo "$monitors" | grep -q 'module: http_403_lan_only$' || fail "LAN-only Probe not rendered"
 echo "$monitors" | grep -q -- '- https://a.example/-/ready$' || fail "LAN-only Probe lost its target"
 # shellcheck disable=SC2086
-helm template t helm/schnappy-observability/ $probe --show-only templates/blackbox-exporter.yaml \
-  | grep -A6 'http_403_lan_only:' | grep -q 'valid_status_codes: \[403\]' || fail "blackbox module does not require 403"
+bb403=$(helm template t helm/schnappy-observability/ $probe --show-only templates/blackbox-exporter.yaml | grep -A10 'http_403_lan_only:')
+echo "$bb403" | grep -q 'valid_status_codes: \[403\]' || fail "blackbox module does not require 403"
+# the gateway's own 403 (Envoy's RBAC body), never a service's
+echo "$bb403" | grep -q 'fail_if_body_not_matches_regexp: \["RBAC: access denied"\]' \
+  || fail "blackbox module does not require the gateway's RBAC body"
 # shellcheck disable=SC2086
 helm template t helm/schnappy-observability/ $probe --show-only templates/prometheus-rules.yaml \
   | grep -q 'alert: LanOnlyHostReachable$' || fail "LanOnlyHostReachable rule not rendered"
@@ -1235,7 +1238,8 @@ for s in scylla-schema preview-cleanup; do
   grep -q '^set -eu$' ".ci-out/$s.sh" || fail "the $s hook script not extracted"
 done
 s3jobs=$(helm template t helm/schnappy-data/ --set s3gw.enabled=true --set s3gw.existingSecret=s --set s3gw.storage.size=1Gi \
-  --set 's3gw.buckets={a}' --show-only templates/s3gw-buckets-job.yaml)
+  --set 's3gw.buckets={a}' --set 's3gw.bucketOwners[0].bucket=a' --set 's3gw.bucketOwners[0].vaultPath=p' \
+  --set vault.secretsEnabled=true --show-only templates/s3gw-buckets-job.yaml)
 # the hook Job templates judged below, by chart and file: every one the scan of the charts finds must be among them
 judged="schnappy/templates/k6-postsync-job.yaml schnappy-data/templates/scylla-schema-job.yaml
 schnappy-observability/templates/clickhouse-init-job.yaml
@@ -1385,9 +1389,10 @@ need=$(( 2 * (wait_s + sleep_s + curl_s + k6_max * 60 + 30 + 60) + 10 ))
 # aws-cli v2 starts in seconds on a free CPU, in ~37 s on a loaded node (the upgrade copy's build, 2026-10-11: 120 s
 # for three buckets, a policy and a listing ran out, Argo's sync failed)
 buckets_job=$(helm template t helm/schnappy-data/ --set s3gw.enabled=true --set s3gw.existingSecret=s --set s3gw.storage.size=1Gi \
-  --set 's3gw.buckets={a,b,c}' --set 's3gw.publicReadBuckets={c}' --show-only templates/s3gw-buckets-job.yaml)
-[ "$(echo "$buckets_job" | sed -n 's/.*requests: { cpu: \([0-9]*\)m.*/\1/p')" -ge 500 ] \
-  || fail "the bucket Job requests under 500m CPU (a loaded node shares CPU by request: aws-cli starved at 25m)"
+  --set 's3gw.buckets={a,b,c}' --set 's3gw.publicReadBuckets={c}' --set 's3gw.bucketOwners[0].bucket=c' \
+  --set 's3gw.bucketOwners[0].vaultPath=p' --set vault.secretsEnabled=true --show-only templates/s3gw-buckets-job.yaml)
+[ "$(echo "$buckets_job" | awk '/- name: create-buckets$/ {c = 1} c && /requests: \{ cpu: / {sub(/.*cpu: /, ""); sub(/m.*/, ""); print; exit}')" -ge 500 ] \
+  || fail "the bucket Job's aws-cli container requests under 500m CPU (a loaded node shares CPU by request: aws-cli starved at 25m)"
 # each call bounded: aws-cli's own defaults are 60 s connect and read, three attempts
 [ "$(echo "$buckets_job" | grep -c -- '--cli-connect-timeout 5 --cli-read-timeout 15 ')" -eq 2 ] \
   && echo "$buckets_job" | grep -A1 'name: AWS_MAX_ATTEMPTS' | grep -q 'value: "2"' \
@@ -1400,9 +1405,105 @@ attempts=$(echo "$buckets_job" | grep -A1 'name: AWS_MAX_ATTEMPTS' | sed -n 's/.
 # two passes of every call at its worst (40 s to start aws-cli on a loaded node, its attempts of connect and read) and
 # 120 s for the pod's start
 need=$(( 120 + 2 * calls * (40 + attempts * (connect + read_s)) ))
+# each bucket owner's container (bucketOwners): its admin calls each bounded by timeout, two passes of its four calls
+echo "$buckets_job" | grep 'versitygw admin' | grep -v '^ *#' | grep -v 'timeout [0-9][0-9]* versitygw admin' | grep . \
+  && fail "a versitygw admin call without its timeout (above)"
+owners=$(echo "$buckets_job" | grep -c '^ *va() { timeout [0-9][0-9]* versitygw admin ' || true)
+[ "$owners" -eq 1 ] || fail "the bucket owner's container not found in the bucket Job ($owners)"
+owner_bound=$(echo "$buckets_job" | sed -n 's/^ *va() { timeout \([0-9][0-9]*\) versitygw admin .*/\1/p' | head -1)
+need=$(( need + owners * 2 * 4 * owner_bound ))
 have=$(echo "$buckets_job" | job_deadline)
 [ "$calls" -ge 8 ] || fail "the bucket Job's aws calls not found ($calls of 3 heads, 3 creates, a policy, a listing)"
-[ "${have:-0}" -ge "$need" ] || fail "the s3gw bucket Job's deadline ${have:-none} s cannot hold two passes of $calls aws calls at their worst and the pod's start ($need s)"
+[ "${have:-0}" -ge "$need" ] || fail "the s3gw bucket Job's deadline ${have:-none} s cannot hold two passes of $calls aws calls at their worst, the owner's admin calls and the pod's start ($need s)"
+
+# --- a bucket owner's key and Hyperfoil's: never the s3gw root's ---------------------------------------------------
+# the account owning a bucket (s3gw.bucketOwners) reads its key from its own Vault entry (none given: refused); Hyperfoil
+# reads its own entry (hyperfoil.s3VaultPath) - never the root's (Vault's s3gw entry: every bucket and the admin API) -
+# under the keys its CronJob and Job read
+own() { helm template t helm/schnappy-data/ --set s3gw.enabled=true --set s3gw.existingSecret=s --set s3gw.storage.size=1Gi \
+  --set vault.secretsEnabled=true --set postgres.password=x --set 's3gw.bucketOwners[0].bucket=c' "$@" \
+  --show-only templates/external-secrets.yaml 2>&1; }
+[ "$(own --set 's3gw.bucketOwners[0].vaultPath=p' | grep -c 'key: secret/data/schnappy/p$')" -eq 2 ] \
+  || fail "the bucket owner's key is not read from its own Vault entry"
+own | grep -q 'each needs its vaultPath' || fail "a bucket owner without its vaultPath is not refused"
+hf() { helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set hyperfoil.enabled=true \
+  --set vault.secretsEnabled=true --set hyperfoil.clientSecretName=hf --show-only "templates/$1"; }
+hf_es=$(hf hyperfoil-external-secret.yaml) || fail "Hyperfoil's ExternalSecret did not render"
+echo "$hf_es" | grep -q 'key: secret/data/schnappy/s3gw$' && fail "Hyperfoil reads the s3gw root key"
+[ "$(echo "$hf_es" | grep -c 'key: secret/data/schnappy/s3gw-hyperfoil$')" -eq 2 ] || fail "Hyperfoil's S3 key is not its own Vault entry"
+# every key the owner's container and Hyperfoil's pods read, traced to what writes it: the owner's key from its own
+# ExternalSecret (access_key as ACCESS_KEY, secret_key as SECRET_KEY), the root's from s3gw's Secret (the admin calls
+# alone), its bucket and the gateway's own port; Hyperfoil's MINIO_USER and MINIO_PASSWORD from S3_ACCESS_KEY and
+# S3_SECRET_KEY, written from its Vault entry's access_key and secret_key - a swap or a root key in the owner's place fails
+helm template t helm/schnappy-data/ --set s3gw.enabled=true --set s3gw.existingSecret=s3root --set s3gw.storage.size=1Gi \
+  --set vault.secretsEnabled=true --set postgres.password=x --set 's3gw.bucketOwners[0].bucket=c' \
+  --set 's3gw.bucketOwners[0].vaultPath=p' --show-only templates/s3gw-buckets-job.yaml \
+  --show-only templates/external-secrets.yaml --show-only templates/s3gw-service.yaml > .ci-out/s3gw-owner.yaml \
+  || fail "the bucket owner's render failed"
+{ hf hyperfoil-external-secret.yaml; echo ---; hf hyperfoil-load-cronjob.yaml; echo ---; hf hyperfoil-stress-job.yaml; } \
+  > .ci-out/hf-keys.yaml || fail "Hyperfoil's renders failed"
+python3 - .ci-out/s3gw-owner.yaml .ci-out/hf-keys.yaml <<'PY_S3_KEYS' || fail "a key read is not the one written (said above)"
+import sys, yaml
+def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
+    if not ok:
+        sys.exit(why)
+def docs(f):
+    return [d for d in yaml.safe_load_all(open(f)) if isinstance(d, dict)]
+def refs(container):  # env name -> (secret, key) or its value
+    out = {}
+    for e in container.get("env", []):
+        r = (e.get("valueFrom") or {}).get("secretKeyRef")
+        out[e["name"]] = (r["name"], r["key"]) if r else e.get("value")
+    return out
+def written(es):  # (target secret, key) -> (Vault key, property)
+    return {(es["spec"]["target"]["name"], d["secretKey"]): (d["remoteRef"]["key"], d["remoteRef"]["property"]) for d in es["spec"]["data"]}
+data = docs(sys.argv[1])
+job = [d for d in data if d["kind"] == "Job"][0]
+(init,) = job["spec"]["template"]["spec"]["initContainers"]
+env = refs(init)
+owner = [d for d in data if d["kind"] == "ExternalSecret" and d["metadata"]["name"] == "t-schnappy-s3gw-owner-c"]
+need(len(owner) == 1, "the owner's ExternalSecret not rendered")
+w = written(owner[0])
+need(env["OWNER_ACCESS_KEY"] == ("t-schnappy-s3gw-owner-c", "ACCESS_KEY") and env["OWNER_SECRET_KEY"] == ("t-schnappy-s3gw-owner-c", "SECRET_KEY"),
+     "the owner's key not read from its own Secret: %s %s" % (env["OWNER_ACCESS_KEY"], env["OWNER_SECRET_KEY"]))
+need(w.get(env["OWNER_ACCESS_KEY"]) == ("secret/data/schnappy/p", "access_key") and w.get(env["OWNER_SECRET_KEY"]) == ("secret/data/schnappy/p", "secret_key"),
+     "the owner's Secret not written from its Vault entry's access_key and secret_key: %s" % w)
+need(env["ADMIN_ACCESS_KEY"] == ("s3root", "ACCESS_KEY") and env["ADMIN_SECRET_KEY"] == ("s3root", "SECRET_KEY"),
+     "the admin calls not signed with s3gw's own key: %s %s" % (env["ADMIN_ACCESS_KEY"], env["ADMIN_SECRET_KEY"]))
+need(env["BUCKET"] == "c", "the owner's bucket: %s" % env["BUCKET"])
+svc = [d for d in data if d["kind"] == "Service"][0]
+port = [p["port"] for p in svc["spec"]["ports"]][0]
+need(env["S3_ENDPOINT"] == "http://%s:%d" % (svc["metadata"]["name"], port), "the gateway's endpoint %s, its Service %s:%d" % (env["S3_ENDPOINT"], svc["metadata"]["name"], port))
+hf = docs(sys.argv[2])
+hw = written([d for d in hf if d["kind"] == "ExternalSecret"][0])
+need(hw.get(("hf", "S3_ACCESS_KEY")) == ("secret/data/schnappy/s3gw-hyperfoil", "access_key")
+     and hw.get(("hf", "S3_SECRET_KEY")) == ("secret/data/schnappy/s3gw-hyperfoil", "secret_key"),
+     "Hyperfoil's S3 keys not written from its Vault entry's access_key and secret_key: %s" % hw)
+for d in hf:
+    if d["kind"] not in ("CronJob", "Job"):
+        continue
+    spec = d["spec"]["jobTemplate"]["spec"]["template"]["spec"] if d["kind"] == "CronJob" else d["spec"]["template"]["spec"]
+    for c in spec["containers"]:
+        e = refs(c)
+        if "MINIO_USER" in e or "MINIO_PASSWORD" in e:
+            need(e.get("MINIO_USER") == ("hf", "S3_ACCESS_KEY") and e.get("MINIO_PASSWORD") == ("hf", "S3_SECRET_KEY"),
+                 "%s %s reads %s %s" % (d["kind"], d["metadata"]["name"], e.get("MINIO_USER"), e.get("MINIO_PASSWORD")))
+PY_S3_KEYS
+# its uploads never ask to create the bucket: a role-user account (the bucket's owner) gets 403 on CreateBucket, which
+# rclone's copyto sends first unless told the bucket exists (versitygw 1.11, rclone 1.75: the index upload failed)
+for c in hyperfoil-load-configmap.yaml hyperfoil-stress-configmap.yaml; do
+  hf "$c" | grep -q 'RCLONE_CONFIG_S3_NO_CHECK_BUCKET=true$' || fail "$c's rclone may ask to create the bucket (no_check_bucket)"
+done
+# the owner's container renders only where its key's ExternalSecret does: bucketOwners without Vault refused
+helm template t helm/schnappy-data/ --set s3gw.enabled=true --set s3gw.existingSecret=s --set s3gw.storage.size=1Gi \
+  --set 's3gw.bucketOwners[0].bucket=c' --set 's3gw.bucketOwners[0].vaultPath=p' --show-only templates/s3gw-buckets-job.yaml 2>&1 \
+  | grep -q 'bucketOwners needs vault.secretsEnabled' || fail "bucket owners without Vault are not refused"
+for t in hyperfoil-load-cronjob.yaml hyperfoil-stress-job.yaml; do
+  for k in $(hf "$t" | sed -n 's/^ *key: \(S3_[A-Z_]*\)$/\1/p'); do
+    echo "$hf_es" | grep -q "secretKey: $k$" || fail "$t reads $k, which Hyperfoil's ExternalSecret does not write"
+  done
+  [ "$(hf "$t" | grep -c '^ *key: S3_')" -eq 2 ] || fail "$t reads no S3 key"
+done
 
 # --- every Job's pods are out of Velero's backups -------------------------------------------------------------------
 # a Job's pod that ends while a backup reads its volumes fails that volume and the whole backup is PartiallyFailed

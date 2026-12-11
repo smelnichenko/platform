@@ -13,8 +13,8 @@ Affected alerting rules may not fire when they should. Recording rules don't pro
 ## First steps
 
 ```bash
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- 'http://localhost:9090/api/v1/rules' | python3 -m json.tool | grep -B2 -A4 'health":"err'
+# (through the API server's service proxy - Prometheus's image has no shell tools)
+kubectl get --raw '/api/v1/namespaces/schnappy-infra/services/schnappy-prometheus:9090/proxy/api/v1/rules' | python3 -m json.tool | grep -B2 -A4 'health":"err'
 kubectl -n schnappy-infra logs prometheus-schnappy-prometheus-0 -c prometheus --tail=80 | grep -iE 'rule.*err|invalid expr' | tail -10
 ```
 
@@ -31,8 +31,7 @@ kubectl -n schnappy-infra logs prometheus-schnappy-prometheus-0 -c prometheus --
 
 ```bash
 # After fixing the rule in the chart and pushing:
-kubectl -n schnappy-infra exec prometheus-schnappy-prometheus-0 -c prometheus -- \
-  wget -qO- --post-data='' http://localhost:9090/-/reload
+kubectl create --raw '/api/v1/namespaces/schnappy-infra/services/schnappy-prometheus:9090/proxy/-/reload' -f /dev/null
 ```
 
 ## Verify resolved
