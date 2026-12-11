@@ -61,6 +61,9 @@ def main():
         origins = config["client"].get("allowed_origins")
         if origins != ["https://app.example"]:
             faults.append(f"the pages let in are {origins}, not the app's own alone")
+        # its own HS256 key: without `enabled` the connection token's settings judge admin's tokens, and refuse them all
+        if config["client"].get("subscription_token") != {"enabled": True}:
+            faults.append(f"admin's subscription tokens are not checked by their own key: {config['client'].get('subscription_token')}")
     for fault in faults:
         print("realtime-edge:", fault)
     sys.exit(1 if faults else 0)

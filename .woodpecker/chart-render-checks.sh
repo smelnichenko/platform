@@ -101,7 +101,7 @@ echo "$act" | grep -qE 'hosts:|from:' && fail "actuator policy is bound to hosts
 roots=$(mesh --show-only templates/httproutes.yaml | awk '/PathPrefix, value: \/api/ { sub(/.*value: /, ""); sub(/ }.*/, ""); print }')
 [ -n "$roots" ] || fail "no /api route prefix read from httproutes.yaml"
 for p in $roots; do
-  case $p in /api/auth|/api/captcha|/api/user|/api/permissions) continue ;; esac  # admin's paths (its context /api: its actuator is /api/actuator, which routes to monitor's, covered)
+  case $p in /api/auth|/api/captcha|/api/user|/api/permissions|/api/realtime) continue ;; esac  # admin's paths (its context /api: its actuator is /api/actuator, which routes to monitor's, covered)
   echo "$act" | grep -q "^              - \"$p/actuator\*\"\$" || fail "actuator policy does not cover $p/actuator"
   echo "$act" | grep -q "^              - \"$p/actuator/health\"\$" || fail "actuator policy does not leave $p/actuator/health open"
   echo "$act" | grep -q "^              - \"$p/actuator/health/\*\"\$" || fail "actuator policy does not leave $p/actuator/health/ open"
@@ -1047,6 +1047,12 @@ ext=$(helm template t helm/schnappy-mesh/ --set gateway.enabled=false --set gate
   --show-only templates/httproutes-external.yaml)
 echo "$ext" | awk '/^  name: t-schnappy-masi-route$/ { on = 1 } on && /^---/ { exit } on' | grep -q 'value: /api/masi }' || fail "masi route missing from httproutes-external.yaml"
 echo "$ext" | awk '/^  name: t-schnappy-masi-route$/ { on = 1 } on && /^---/ { exit } on' | grep -q 'name: t-schnappy-masi$' || fail "external masi route points at the wrong backend"
+# Centrifugo's subscription tokens: admin signs them, so its route names their path in both files - unnamed it falls to /api,
+# monitor's, which has none (2026-04 to 2026-12: no chat or chess page ever got one)
+for r in "$r1" "$ext"; do
+  echo "$r" | awk '/^  name: t-schnappy-admin-route$/ { on = 1 } on && /^---/ { exit } on' | grep -q 'value: /api/realtime }' \
+    || fail "the subscription tokens' path (/api/realtime) is not on admin's route in both httproutes files"
+done
 ku=$(helm template t helm/schnappy-data/ --set postgres.password=test --set strimzi.enabled=true --set kafka.scram.enabled=true --show-only templates/kafka-users.yaml 2>/dev/null \
   | awk '/^  name: schnappy-masi$/ { on = 1 } on && /^---/ { exit } on')
 [ -n "$ku" ] || fail "KafkaUser schnappy-masi not rendered"

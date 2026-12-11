@@ -41,8 +41,10 @@ data:
       # Per-channel subscription tokens for namespaces that set
       # allow_subscribe_for_client=false (chat, chess). The admin service
       # mints them. hmac_secret_key is supplied via env var
-      # CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_HMAC_SECRET_KEY.
-      subscription_token: {}
+      # CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_HMAC_SECRET_KEY. Without `enabled` Centrifugo checks them with the
+      # connection token's settings (Keycloak's keys) and refuses every one.
+      subscription_token:
+        enabled: true
       {{- end }}
 
     # Valkey-backed engine (broker + presence + history).
