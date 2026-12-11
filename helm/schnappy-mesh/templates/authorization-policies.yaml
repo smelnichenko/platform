@@ -138,10 +138,10 @@ spec:
 # must run sidecar-less — istio breaks S3 SigV4 — so they carry no principal to
 # match at L7. Access to :9000 is gated by the NetworkPolicy (pod-label selectors).
 ---
-# Centrifugo — gateway + browser WS clients arrive via the Istio
-# ingress; app services may publish via the HTTP API. Trust the Istio
-# gateway SA, the four app service SAs, and the schnappy-infra
-# Prometheus SA (scrapes /metrics on the same port).
+# Centrifugo — app services may publish via the HTTP API and the
+# schnappy-infra Prometheus scrapes /metrics: the whole port is theirs.
+# Browsers arrive through the Istio ingress gateway, which gets the
+# WebSocket path alone - the admin UI, the API and /metrics share the port.
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
@@ -164,13 +164,18 @@ spec:
               # Prometheus operator-managed CR runs in schnappy-infra
               # and scrapes /metrics on the same http port.
               - cluster.local/ns/schnappy-infra/sa/schnappy-prometheus
-        # Browser → Istio ingress gateway is the public path.
-        # Trust-inside-mesh via the gateway's namespace/SA.
-        - source:
-            namespaces: ["istio-system"]
       to:
         - operation:
             ports: ["8000"]
+    # North-south: the Istio ingress gateway (schnappy-infra), as it rewrites the path
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/schnappy-infra/sa/schnappy-infra-gateway-istio
+      to:
+        - operation:
+            ports: ["8000"]
+            paths: ["/connection/websocket"]
 ---
 # /api/internal/** is admin-only on chat. Spring Security permits the
 # path so the cluster principal (mTLS source SA) is the authority;

@@ -25,6 +25,8 @@ spec:
         - path: { type: PathPrefix, value: /api/captcha }
         - path: { type: PathPrefix, value: /api/user }
         - path: { type: PathPrefix, value: /api/permissions }
+        # Centrifugo's subscription tokens (chat's and chess's live channels): admin signs them
+        - path: { type: PathPrefix, value: /api/realtime }
         - path: { type: PathPrefix, value: /api/admin }
       backendRefs:
         - name: {{ $fn }}-admin
