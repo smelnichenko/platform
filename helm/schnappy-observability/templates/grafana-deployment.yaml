@@ -90,6 +90,9 @@ spec:
               value: "false"
             - name: GF_PLUGINS_PLUGIN_ADMIN_ENABLED
               value: "false"
+            # 13.4 installs this one by itself at every start, from grafana.com: a promotion, nothing here uses it
+            - name: GF_PLUGINS_DISABLE_PLUGINS
+              value: grafana-assistantonboarding-app
             {{- if hasKey .Values.grafana "pluginsPreinstallAutoUpdate" }}
             # Grafana 13 updates the datasources it no longer builds in (Prometheus - Mimir's - and the others it
             # ships beside its binary) at every start, the image's copy removed first: on this read-only root
