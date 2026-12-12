@@ -409,8 +409,9 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/MasiSqlLargeResults"
             summary: "masi read a query result past its row limit ({{ "{{" }} $labels.caller {{ "}}" }})"
-        # a country's places (the scope gate and place search read them): each pod counts the current ones from the
-        # database, so the largest count across pods; none current on every pod is a country the gate cannot judge
+        # a country's places (place search reads them): each pod counts the current ones from the database, so the largest
+        # count across pods; none current on every pod is a country with nothing to find. A pod seeding the country from its
+        # snapshot (in the background, minutes) reads NaN - not known, never the none that pages - for 45 minutes at most
         - alert: MasiPlacesEmpty
           expr: max by (job, namespace, country) (masi_places{job="schnappy-masi", namespace="{{ $ns }}"}) == 0
           for: 15m

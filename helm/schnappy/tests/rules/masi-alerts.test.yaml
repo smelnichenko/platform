@@ -361,6 +361,32 @@ tests:
         alertname: MasiPlacesGaugeAbsent
         exp_alerts: []          # the gauge is present
 
+  # a country being seeded: its count not known (NaN) on the pod seeding it. LT: both pods seed (one waits on the other's
+  # lock) - no alert however long; CZ: one seeds, the other has counted - the count decides; LU: one pod's seed failed (0)
+  # while the other seeds - 0 decides, the alert after fifteen minutes, as for a country no pod counts
+  - interval: 1m
+    input_series:
+      - series: 'masi_places{job="schnappy-masi", namespace="schnappy-production", country="LT", pod="masi-a"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 41 samples (the notation has no NaNxN)
+      - series: 'masi_places{job="schnappy-masi", namespace="schnappy-production", country="LT", pod="masi-b"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 41 samples (the notation has no NaNxN)
+      - series: 'masi_places{job="schnappy-masi", namespace="schnappy-production", country="CZ", pod="masi-a"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 41 samples (the notation has no NaNxN)
+      - series: 'masi_places{job="schnappy-masi", namespace="schnappy-production", country="CZ", pod="masi-b"}'
+        values: '21614x40'
+      - series: 'masi_places{job="schnappy-masi", namespace="schnappy-production", country="LU", pod="masi-a"}'
+        values: '0x40'
+      - series: 'masi_places{job="schnappy-masi", namespace="schnappy-production", country="LU", pod="masi-b"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 41 samples (the notation has no NaNxN)
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MasiPlacesEmpty
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: schnappy-production, job: schnappy-masi, country: LU }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiPlacesEmpty
+              summary: "masi holds no current places for LU"
+
   # the last check against the source. promtool's clock starts at 0, so a check held at 0 is one that long ago. EE: pod
   # a's check is old, pod b's current (rising with the clock) - the newest decides; LV's only check is old. Sampled
   # every minute: the rule's `for` needs an unbroken hour of samples (an hourly one goes stale after five minutes).
