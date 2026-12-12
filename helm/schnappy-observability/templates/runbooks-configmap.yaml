@@ -43,6 +43,11 @@ metadata:
   name: {{ $fn }}-runbooks-content
   labels:
     {{- include "schnappy.runbooks.labels" . | nindent 4 }}
+  annotations:
+    # applied server-side: a client-side apply copies the whole object into its last-applied-configuration annotation,
+    # and annotations may hold 256 KiB - the runbooks passed that (2026-12-12, the copy's sync of the Barman plugin
+    # branch: "metadata.annotations: Too long"). A ConfigMap itself may hold 1 MiB (runbooks-exist.sh guards that)
+    argocd.argoproj.io/sync-options: ServerSideApply=true
 data:
   index.html: |
     <!DOCTYPE html>
