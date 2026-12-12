@@ -222,6 +222,10 @@ grafana:
     backupEndpoint: ""
     backupServerName: ""
     backupRetention: 30d
+    # the Barman Cloud plugin's sidecar in the instance pod (the ObjectStore's instanceSidecarConfiguration.resources)
+    backupSidecarResources:
+      requests: { cpu: 20m, memory: 64Mi }
+      limits: { memory: 256Mi }
     # a new cluster from its own backups (the Cluster deleted first): the archive it reads; backupServerName a new one
     recovery: false
     recoveryServerName: ""

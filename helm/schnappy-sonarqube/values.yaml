@@ -45,6 +45,10 @@ sonarqube:
     backupEndpoint: ""
     backupServerName: ""
     backupRetention: 30d
+    # the Barman Cloud plugin's sidecar in the instance pod (the ObjectStore's instanceSidecarConfiguration.resources)
+    backupSidecarResources:
+      requests: { cpu: 20m, memory: 64Mi }
+      limits: { memory: 256Mi }
   resources:
     requests: { memory: "2Gi", cpu: "500m" }
     limits: { memory: "4Gi", cpu: "4000m" }

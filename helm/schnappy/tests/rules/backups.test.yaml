@@ -1,6 +1,7 @@
 # promtool unit tests for the infra-backups group (schnappy-observability; rendered by .woodpecker/render-rules.sh).
 # Postgres: CNPG's Cluster status through kube-state-metrics - archiving failing, the last backup failed, none for 26 h,
-# none ever on a cluster with a backup store. Scylla Manager: its scheduler's last success per live backup task - one the
+# none ever on a cluster with a backup store; the backups' age from the Barman Cloud plugin's ObjectStore record of the
+# archive each Cluster writes now (its backup store's object_store and server_name). Scylla Manager: its scheduler's last success per live backup task - one the
 # operator's ScyllaDBManagerTask names (none for 26 h, none since Manager started) -, a backup or repair run in ERROR or
 # ABORTED, Manager not scraped.
 rule_files:
@@ -16,11 +17,15 @@ tests:
         values: '1x120'
       - series: 'cnpg_cluster_condition{namespace="p", cluster="ok", type="LastBackupSucceeded"}'
         values: '1x120'
-      - series: 'cnpg_cluster_last_successful_backup_timestamp_seconds{namespace="p", cluster="ok"}'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="ok", object_store="ok-objectstore", server_name="ok-pg18"}'
+        values: '1x120'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="ok-objectstore", server_name="ok-pg18"}'
         values: '0x120'
       - series: 'cnpg_cluster_condition{namespace="p", cluster="arch", type="ContinuousArchiving"}'
         values: '0x120'
-      - series: 'cnpg_cluster_last_successful_backup_timestamp_seconds{namespace="p", cluster="arch"}'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="arch", object_store="arch-objectstore", server_name="arch-pg18"}'
+        values: '1x120'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="arch-objectstore", server_name="arch-pg18"}'
         values: '0x120'
       - series: 'cnpg_cluster_condition{namespace="p", cluster="failed", type="LastBackupSucceeded", reason="LastBackupFailed"}'
         values: '0x120'
@@ -28,9 +33,13 @@ tests:
       # pending at each one): never this alert; one that never ends is PostgresBackupStuck's
       - series: 'cnpg_cluster_condition{namespace="p", cluster="running", type="LastBackupSucceeded", reason="BackupStarted"}'
         values: '0x120'
-      - series: 'cnpg_cluster_last_successful_backup_timestamp_seconds{namespace="p", cluster="running"}'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="running", object_store="running-objectstore", server_name="running-pg18"}'
+        values: '1x120'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="running-objectstore", server_name="running-pg18"}'
         values: '0x120'
-      - series: 'cnpg_cluster_last_successful_backup_timestamp_seconds{namespace="p", cluster="failed"}'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="failed", object_store="failed-objectstore", server_name="failed-pg18"}'
+        values: '1x120'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="failed-objectstore", server_name="failed-pg18"}'
         values: '0x120'
       # a cluster with no archiving and no backup (the test environment's): never alerts
       - series: 'cnpg_cluster_condition{namespace="t", cluster="test", type="Ready"}'
@@ -96,20 +105,42 @@ tests:
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupStuck"
               summary: "Postgres p/stuck: a backup running for 3 h"
-  # minute samples over 30 h (a series with no sample for 5 minutes is gone: hourly ones never let a for: run)
+  # minute samples over 30 h (a series with no sample for 5 minutes is gone: hourly ones never let a for: run). Each
+  # Cluster's store (backup_store_info: its plugins entry's ObjectStore and the archive it writes now) joined to the
+  # plugin's record of that archive in that ObjectStore - CloudNativePG sets no status.lastSuccessfulBackup for a
+  # plugin's backups
   - interval: 1m
     input_series:
-      # fresh: a backup each day; stale: the last at day 0
-      - series: 'cnpg_cluster_last_successful_backup_timestamp_seconds{namespace="p", cluster="fresh"}'
+      # fresh: a backup each day - never an alert
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="fresh", object_store="fresh-objectstore", server_name="fresh-pg18"}'
+        values: '1x1800'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="fresh-objectstore", server_name="fresh-pg18"}'
         values: '0x1439 86400x360'
-      - series: 'cnpg_cluster_last_successful_backup_timestamp_seconds{namespace="p", cluster="stale"}'
+      # stale: the last at day 0 - PostgresBackupMissed after 26 h (+1 h for)
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="stale", object_store="stale-objectstore", server_name="stale-pg18"}'
+        values: '1x1800'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="stale-objectstore", server_name="stale-pg18"}'
         values: '0x1800'
-      # a backup store, never a backup: after 26 h
-      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never"}'
+      # never: a store, no record of its archive at all - PostgresBackupNeverSucceeded after 26 h
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never", object_store="never-objectstore", server_name="never-pg18"}'
         values: '1x1800'
-      # a backup store, and backed up: never this alert (its own staleness is PostgresBackupMissed's)
-      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="fresh"}'
+      # moved to -pg19 (a major upgrade's new archive): -pg18's record fresh, none for -pg19 - NeverSucceeded, judged by
+      # the archive it writes now, never by the old one's
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="moved", object_store="moved-objectstore", server_name="moved-pg19"}'
         values: '1x1800'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="moved-objectstore", server_name="moved-pg18"}'
+        values: '0x1439 86400x360'
+      # switched to -pg19, its record stale while -pg18's is fresh: PostgresBackupMissed - -pg19's age, never the store's
+      # newest
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="switched", object_store="switched-objectstore", server_name="switched-pg19"}'
+        values: '1x1800'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="switched-objectstore", server_name="switched-pg18"}'
+        values: '0x1439 86400x360'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="switched-objectstore", server_name="switched-pg19"}'
+        values: '0x1800'
+      # an ObjectStore no Cluster archives into (a recovery's, or one left behind): its stale record alerts nothing
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="orphan-objectstore", server_name="orphan-pg18"}'
+        values: '0x1800'
       # no store, archiving "succeeding" all the same (CNPG 1.30's condition with nothing to archive to - production's
       # test environment, 2026-10-14): never this alert
       - series: 'cnpg_cluster_condition{namespace="t", cluster="test", type="ContinuousArchiving"}'
@@ -120,19 +151,27 @@ tests:
       - eval_time: 28h
         alertname: PostgresBackupMissed
         exp_alerts:
-          - exp_labels: {severity: warning, namespace: p, cluster: stale}
+          - exp_labels: {severity: warning, namespace: p, cluster: stale, object_store: stale-objectstore, server_name: stale-pg18}
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupMissed"
               summary: "Postgres p/stale: no successful backup for 26 h"
+          - exp_labels: {severity: warning, namespace: p, cluster: switched, object_store: switched-objectstore, server_name: switched-pg19}
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/PostgresBackupMissed"
+              summary: "Postgres p/switched: no successful backup for 26 h"
       - eval_time: 25h
         alertname: PostgresBackupNeverSucceeded
       - eval_time: 27h
         alertname: PostgresBackupNeverSucceeded
         exp_alerts:
-          - exp_labels: {severity: warning, namespace: p, cluster: never}
+          - exp_labels: {severity: warning, namespace: p, cluster: never, object_store: never-objectstore, server_name: never-pg18}
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupNeverSucceeded"
               summary: "Postgres p/never has a backup store but no successful backup"
+          - exp_labels: {severity: warning, namespace: p, cluster: moved, object_store: moved-objectstore, server_name: moved-pg19}
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/PostgresBackupNeverSucceeded"
+              summary: "Postgres p/moved has a backup store but no successful backup"
   # Scylla Manager
   - interval: 1m
     input_series:
@@ -256,18 +295,38 @@ tests:
   # the same across a roll for a store never backed up: its 26 h counted from the first pod's series
   - interval: 1m
     input_series:
-      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never", pod="ksm-a", instance="10.0.0.1:8080"}'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never", object_store="never-objectstore", server_name="never-pg18", pod="ksm-a", instance="10.0.0.1:8080"}'
         values: '1x600'
-      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never", pod="ksm-b", instance="10.0.0.2:8080"}'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never", object_store="never-objectstore", server_name="never-pg18", pod="ksm-b", instance="10.0.0.2:8080"}'
         values: '_x600 1x1200'
     alert_rule_test:
       - eval_time: 27h
         alertname: PostgresBackupNeverSucceeded
         exp_alerts:
-          - exp_labels: {severity: warning, namespace: p, cluster: never}
+          - exp_labels: {severity: warning, namespace: p, cluster: never, object_store: never-objectstore, server_name: never-pg18}
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupNeverSucceeded"
               summary: "Postgres p/never has a backup store but no successful backup"
+  # kube-state-metrics rolled inside PostgresBackupMissed's pending hour (at 26 h 30 m; the last backup at day 0): the
+  # hour counted across the roll - per series, it began again at 26 h 31 m and nothing fired at 27 h 30 m
+  - interval: 1m
+    input_series:
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="rolled", object_store="rolled-objectstore", server_name="rolled-pg18", pod="ksm-a", instance="10.0.0.1:8080"}'
+        values: '1x1590'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="rolled", object_store="rolled-objectstore", server_name="rolled-pg18", pod="ksm-b", instance="10.0.0.2:8080"}'
+        values: '_x1590 1x110'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="rolled-objectstore", server_name="rolled-pg18", pod="ksm-a", instance="10.0.0.1:8080"}'
+        values: '0x1590'
+      - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="rolled-objectstore", server_name="rolled-pg18", pod="ksm-b", instance="10.0.0.2:8080"}'
+        values: '_x1590 0x110'
+    alert_rule_test:
+      - eval_time: 1650m
+        alertname: PostgresBackupMissed
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: p, cluster: rolled, object_store: rolled-objectstore, server_name: rolled-pg18}
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/PostgresBackupMissed"
+              summary: "Postgres p/rolled: no successful backup for 26 h"
   # Manager scraped, the backup task listed without its Manager ID yet (status.taskID empty): the joins drop it -
   # unwatched as if none were listed
   - interval: 1m

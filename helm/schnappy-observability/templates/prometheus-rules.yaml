@@ -427,7 +427,8 @@ spec:
             description: "A backup of schedule {{ "{{" }} $labels.schedule {{ "}}" }} ended PartiallyFailed: some items or volumes are missing from it."
 
     # Postgres' backups are CloudNativePG's: its Cluster status through kube-state-metrics
-    # (kube-state-metrics-custom-resources.yaml). Scylla's are Scylla Manager's: its scheduler's own metrics (its
+    # (kube-state-metrics-custom-resources.yaml), and the Barman Cloud plugin's ObjectStores (each archive's last
+    # backup). Scylla's are Scylla Manager's: its scheduler's own metrics (its
     # ServiceMonitor, infra's scylla-manager values) - per task, counted from Manager's start - for the live tasks only:
     # the operator's ScyllaDBManagerTasks (kube-state-metrics again) name them; Manager keeps exporting a deleted task's
     # (and a deleted cluster's) counters at 0 and its last success.
@@ -464,20 +465,32 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/PostgresBackupStuck"
             summary: "Postgres {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.cluster {{ "}}" }}: a backup running for 3 h"
+        # each Cluster judged by the archive it writes now: its backup store (cnpg_cluster_backup_store_info - its
+        # plugins entry's ObjectStore and serverName) joined to that ObjectStore's record of that archive (the plugin's
+        # serverRecoveryWindow: CloudNativePG sets no status.lastSuccessfulBackup for a plugin's backups). Another
+        # archive's in the same store (-pg18's after a move to -pg19) never counts; none for this one is
+        # PostgresBackupNeverSucceeded's. The alert carries the Cluster's labels (group_right: the store's series)
         - alert: PostgresBackupMissed
-          expr: time() - max without (instance, pod) (cnpg_cluster_last_successful_backup_timestamp_seconds) > 26 * 3600
+          expr: >-
+            time() - (
+              max without (instance, pod) (barmancloud_objectstore_last_successful_backup_timestamp_seconds)
+              * on (namespace, object_store, server_name) group_right
+              max without (instance, pod) (cnpg_cluster_backup_store_info)
+            ) > 26 * 3600
           for: 1h
           labels:
             severity: warning
           annotations:
             runbook_url: "https://runbooks.pmon.dev/PostgresBackupMissed"
             summary: "Postgres {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.cluster {{ "}}" }}: no successful backup for 26 h"
-        # a cluster with a backup store and no successful backup at all - by its store, not its ContinuousArchiving
-        # condition: CNPG 1.30 sets that True with no store too (the test environment's, 2026-10-14)
+        # a cluster with a backup store and no successful backup at all in the archive it writes now - by its store (its
+        # Barman Cloud plugin entry, kube-state-metrics-custom-resources.yaml), not its ContinuousArchiving condition:
+        # CNPG 1.30 sets that True with no store too (the test environment's, 2026-10-14). No record of that archive in
+        # its ObjectStore - a new cluster, or a new serverName (a major upgrade's) whatever the old one holds
         - alert: PostgresBackupNeverSucceeded
           expr: >-
             max without (instance, pod) (cnpg_cluster_backup_store_info)
-            unless on (namespace, cluster) cnpg_cluster_last_successful_backup_timestamp_seconds
+            unless on (namespace, object_store, server_name) barmancloud_objectstore_last_successful_backup_timestamp_seconds
           for: 26h
           labels:
             severity: warning
