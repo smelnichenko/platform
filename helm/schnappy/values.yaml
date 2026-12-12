@@ -393,6 +393,9 @@ masiService:
       - gisco-services.ec.europa.eu
       # Estonia's official addresses (source addresses:ee, monthly): the Land and Spatial Development Board's address file
       - geoportaal.maaruum.ee
+      # Latvia's places (source places:lv, monthly): the State Land Service's address register on the open data portal -
+      # the package listing and its files, on the same host
+      - data.gov.lv
   # Chromium for BROWSER collectors: its own pod, connected over CDP. The masi image never
   # contains a browser. Pinned by its release tag AND digest in one field (tag@digest - the form Renovate's helm-values
   # manager moves both of; a digest key alone it cannot update, 2026-11-21); the CD sed anchor (`# masi$`) never
