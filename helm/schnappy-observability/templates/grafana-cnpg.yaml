@@ -45,21 +45,14 @@ spec:
       owner: grafana
     {{- end }}
   {{- if $cnpg.recovery }}
+  # the archive a recovery reads, through the Barman Cloud plugin and this cluster's ObjectStore (below)
   externalClusters:
     - name: backup-source
-      barmanObjectStore:
-        destinationPath: {{ $cnpg.backupDestination }}
-        endpointURL: {{ required "grafana.cnpg.backupEndpoint: the Pi store" $cnpg.backupEndpoint }}
-        serverName: {{ $cnpg.recoveryServerName }}
-        s3Credentials:
-          accessKeyId:
-            name: {{ $name }}-backup-store
-            key: ACCESS_KEY
-          secretAccessKey:
-            name: {{ $name }}-backup-store
-            key: SECRET_KEY
-        wal:
-          maxParallel: 4
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: {{ $name }}-objectstore
+          serverName: {{ $cnpg.recoveryServerName }}
   {{- end }}
   storage:
     size: {{ $cnpg.storage.size }}
@@ -69,25 +62,49 @@ spec:
   resources:
     {{- toYaml $cnpg.resources | nindent 4 }}
   {{- if $cnpg.backup }}
-  backup:
-    retentionPolicy: {{ $cnpg.backupRetention | quote }}
-    barmanObjectStore:
-      destinationPath: {{ $cnpg.backupDestination }}
-      endpointURL: {{ required "grafana.cnpg.backupEndpoint: the Pi store" $cnpg.backupEndpoint }}
-      serverName: {{ $cnpg.backupServerName }}
-      s3Credentials:
-        accessKeyId:
-          name: {{ $name }}-backup-store
-          key: ACCESS_KEY
-        secretAccessKey:
-          name: {{ $name }}-backup-store
-          key: SECRET_KEY
-      wal:
-        compression: gzip
-      data:
-        compression: gzip
+  # base backups and WAL archiving through the Barman Cloud plugin (CNPG-I; the in-tree barmanObjectStore is removed in
+  # CloudNativePG 1.32): the store in the ObjectStore below, the archive's name here
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ $name }}-objectstore
+        serverName: {{ $cnpg.backupServerName }}
   {{- end }}
 {{- if or $cnpg.backup $cnpg.recovery }}
+---
+# the Pi backup store as the Barman Cloud plugin reads it: the Cluster archives into it (its plugins entry) and a
+# recovery reads it (its external cluster), each under its own serverName there - the plugin's CRD refuses one here
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ $name }}-objectstore
+  labels:
+    {{- include "schnappy.grafana.postgres.labels" . | nindent 4 }}
+spec:
+  retentionPolicy: {{ $cnpg.backupRetention | quote }}
+  configuration:
+    destinationPath: {{ $cnpg.backupDestination }}
+    endpointURL: {{ required "grafana.cnpg.backupEndpoint: the Pi store" $cnpg.backupEndpoint }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ $name }}-backup-store
+        key: ACCESS_KEY
+      secretAccessKey:
+        name: {{ $name }}-backup-store
+        key: SECRET_KEY
+    wal:
+      compression: gzip
+      {{- if $cnpg.recovery }}
+      # a recovery fetches 4 WAL files at a time, as the in-tree recovery source did (the archive pushes up to 4 then too)
+      maxParallel: 4
+      {{- end }}
+    data:
+      compression: gzip
+  # the plugin's sidecar in the instance pod (plugin-barman-cloud)
+  instanceSidecarConfiguration:
+    resources:
+      {{- toYaml $cnpg.backupSidecarResources | nindent 6 }}
 ---
 # the Pi backup store's credentials (Vault's backup-store - production's CNPG cluster and Scylla's agents read the same)
 apiVersion: external-secrets.io/v1
@@ -129,5 +146,9 @@ spec:
   backupOwnerReference: cluster
   cluster:
     name: {{ $name }}
+  # through the Barman Cloud plugin (the Cluster's plugins entry)
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
   {{- end }}
 {{- end }}

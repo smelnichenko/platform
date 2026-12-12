@@ -84,6 +84,11 @@ rules:
     resources:
       - clusters
     verbs: ["list", "watch"]
+  # the Barman Cloud plugin's ObjectStores (kube-state-metrics-custom-resources.yaml): each archive's last backup
+  - apiGroups: ["barmancloud.cnpg.io"]
+    resources:
+      - objectstores
+    verbs: ["list", "watch"]
   # the operator's Scylla Manager tasks (kube-state-metrics-custom-resources.yaml)
   - apiGroups: ["scylla.scylladb.com"]
     resources:

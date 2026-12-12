@@ -166,8 +166,86 @@ echo "$crs" | grep -q 'kind: Cluster' && echo "$crs" | grep -q 'group: postgresq
 for m in condition last_successful_backup_timestamp_seconds; do
   echo "$crs" | grep -q "name: $m$" || fail "no cnpg_cluster_$m metric"
 done
+# the backup store's series (PostgresBackupNeverSucceeded's): the Cluster's Barman Cloud plugin entry, by kube-state-metrics'
+# list lookup ("[key=value]") on the very name schnappy-data gives it, its labels that entry's ObjectStore and archive -
+# both rendered there (an info series with no label from its path is not emitted). The in-tree
+# spec.backup.barmanObjectStore until the plugin: a lookup on any other name, or any other path, reads nothing
+helm template t helm/schnappy-data/ --set postgres.password=x --set cnpg.enabled=true --set cnpg.backup=true \
+  --show-only templates/cnpg-cluster.yaml > .ci-out/ksm-store-cluster.yaml || fail "schnappy-data's Cluster with backups did not render"
+echo "$crs" > .ci-out/ksm-store-crs.yaml
+python3 - .ci-out/ksm-store-crs.yaml .ci-out/ksm-store-cluster.yaml <<'PY_KSM_STORE' || fail "kube-state-metrics' backup store series is not the plugin entry's (said above)"
+import sys, yaml
+def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
+    if not ok:
+        sys.exit(why)
+crs = yaml.safe_load(yaml.safe_load(open(sys.argv[1]))["data"]["custom-resources.yaml"])
+cluster = yaml.safe_load(open(sys.argv[2]))
+res = [r for r in crs["spec"]["resources"]
+       if r["groupVersionKind"] == {"group": "postgresql.cnpg.io", "version": "v1", "kind": "Cluster"}]
+need(len(res) == 1, "the config's CNPG Cluster resources: %d" % len(res))
+store = [m for m in res[0]["metrics"] if m["name"] == "backup_store_info"]
+need(len(store) == 1 and store[0]["each"].get("type") == "Info", "backup_store_info: %s" % store)
+info = store[0]["each"]["info"]
+plugins = cluster["spec"].get("plugins") or []
+need(len(plugins) == 1, "schnappy-data's Cluster plugins: %s" % plugins)
+want = ["spec", "plugins", "[name=%s]" % plugins[0]["name"]]
+need(info.get("path") == want, "backup_store_info's path %s, not the Cluster's plugin entry %s" % (info.get("path"), want))
+labels = info.get("labelsFromPath") or {}
+need(labels == {"object_store": ["parameters", "barmanObjectName"], "server_name": ["parameters", "serverName"]},
+     "backup_store_info's labels: %s" % labels)
+params = plugins[0].get("parameters") or {}
+need(params.get("barmanObjectName") and params.get("serverName"), "the plugin entry's parameters: %s" % params)
+PY_KSM_STORE
 ksmobs --show-only templates/kube-state-metrics-rbac.yaml | awk '/apiGroups: \["postgresql.cnpg.io"\]/ {g=1} g && /- clusters/ {print "ok"; exit}' \
   | grep -q ok || fail "kube-state-metrics may not list CNPG's Clusters"
+# each archive's last backup, the plugin's record (CloudNativePG sets no Cluster status.lastSuccessfulBackup for a plugin's
+# backups): the ObjectStores' serverRecoveryWindow, a series per entry - labelled as the backup store's series are, and
+# read by PostgresBackupMissed and PostgresBackupNeverSucceeded joined on exactly those labels; kube-state-metrics may
+# list and watch ObjectStores (without it the series are gone: every store-having cluster NeverSucceeded a day later)
+ksmobs --show-only templates/kube-state-metrics-rbac.yaml > .ci-out/ksm-rbac.yaml || fail "kube-state-metrics' RBAC did not render"
+ksmobs --set alertmanager.enabled=true --show-only templates/prometheus-rules.yaml > .ci-out/ksm-rules.yaml \
+  || fail "the observability rules did not render"
+python3 - .ci-out/ksm-store-crs.yaml .ci-out/ksm-rbac.yaml .ci-out/ksm-rules.yaml <<'PY_KSM_OBJECTSTORE' || fail "the ObjectStores' backup series, their RBAC or the alerts reading them are not as above (said above)"
+import re, sys, yaml
+def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
+    if not ok:
+        sys.exit(why)
+crs = yaml.safe_load(yaml.safe_load(open(sys.argv[1]))["data"]["custom-resources.yaml"])
+gvk = lambda kind, group: [r for r in crs["spec"]["resources"]
+                           if r["groupVersionKind"] == {"group": group, "version": "v1", "kind": kind}]
+res = gvk("ObjectStore", "barmancloud.cnpg.io")
+need(len(res) == 1, "the config's barmancloud.cnpg.io/v1 ObjectStore resources: %d" % len(res))
+need(res[0].get("labelsFromPath") == {"namespace": ["metadata", "namespace"], "object_store": ["metadata", "name"]},
+     "the ObjectStore's labels: %s" % res[0].get("labelsFromPath"))
+last = [m for m in res[0]["metrics"] if m["name"] == "last_successful_backup_timestamp_seconds"]
+need(len(last) == 1 and last[0]["each"].get("type") == "Gauge", "the ObjectStore's last backup metric: %s" % last)
+g = last[0]["each"]["gauge"]
+need(g.get("path") == ["status", "serverRecoveryWindow"] and g.get("labelFromKey") == "server_name"
+     and g.get("valueFrom") == ["lastSuccessfulBackupTime"],
+     "the gauge: a series per serverRecoveryWindow entry, server_name its key, lastSuccessfulBackupTime its value - %s" % g)
+name = res[0]["metricNamePrefix"] + "_" + last[0]["name"]
+# the join's labels: the gauge's (its resource's labels and its key's) and the store info's, the same three
+gauge_labels = set(res[0]["labelsFromPath"]) | {g["labelFromKey"]}
+store = [m for m in gvk("Cluster", "postgresql.cnpg.io")[0]["metrics"] if m["name"] == "backup_store_info"][0]
+store_labels = set(gvk("Cluster", "postgresql.cnpg.io")[0]["labelsFromPath"]) | set(store["each"]["info"]["labelsFromPath"])
+join = {"namespace", "object_store", "server_name"}
+need(join <= gauge_labels and join <= store_labels, "the join's labels %s: the gauge has %s, the store %s" % (join, gauge_labels, store_labels))
+rules = {r["alert"]: " ".join(r["expr"].split()) for grp in yaml.safe_load(open(sys.argv[3]))["spec"]["groups"]
+         for r in grp["rules"] if "alert" in r}
+on = r"on \(namespace, object_store, server_name\)"
+need(re.search(r"max without \(instance, pod\) \(%s\) \* %s group_right max without \(instance, pod\) \(cnpg_cluster_backup_store_info\)"
+               % (name, on), rules["PostgresBackupMissed"]),
+     "PostgresBackupMissed does not join %s to the store by namespace, object_store and server_name: %s" % (name, rules["PostgresBackupMissed"]))
+need(re.search(r"cnpg_cluster_backup_store_info\) unless %s %s$" % (on, name), rules["PostgresBackupNeverSucceeded"]),
+     "PostgresBackupNeverSucceeded is not the store unless %s by those labels: %s" % (name, rules["PostgresBackupNeverSucceeded"]))
+need(not [a for a, e in rules.items() if "cnpg_cluster_last_successful_backup_timestamp_seconds" in e],
+     "a rule still reads the Cluster's status.lastSuccessfulBackup (not set for a plugin's backups): %s"
+     % [a for a, e in rules.items() if "cnpg_cluster_last_successful_backup_timestamp_seconds" in e])
+role = [d for d in yaml.safe_load_all(open(sys.argv[2])) if d and d.get("kind") == "ClusterRole"]
+need(len(role) == 1, "kube-state-metrics' ClusterRoles: %d" % len(role))
+need([r for r in role[0]["rules"] if r.get("apiGroups") == ["barmancloud.cnpg.io"] and "objectstores" in r.get("resources", [])
+      and {"list", "watch"} <= set(r.get("verbs", []))], "kube-state-metrics may not list and watch barmancloud.cnpg.io objectstores")
+PY_KSM_OBJECTSTORE
 # schnappy-data's Postgres backup alerts matched postgres-backup Jobs that do not exist: gone, the CNPG ones instead
 helm template t helm/schnappy-data/ --set alerts.enabled=true --set cnpg.enabled=true --set cnpg.backup.enabled=true \
   --set postgres.password=x 2>/dev/null | grep -q 'alert: PostgresBackup' && fail "schnappy-data still alerts on postgres-backup Jobs"

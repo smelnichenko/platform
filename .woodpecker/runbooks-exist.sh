@@ -12,3 +12,21 @@ for name in $(grep -hoE 'runbooks\.pmon\.dev/(Masi|Velero|Node|PostgresBackup|Po
 done
 [ "$missing" -eq 0 ] || exit 1
 echo "every masi, Velero, node, thin pool, backup, Kafka dead-letter and listener, user-event outbox, Istio, LAN-only and log-ingest alert has its runbook"
+
+# the content ConfigMap as rendered: applied server-side (its size is past what a client-side apply's annotation holds),
+# and inside a ConfigMap's 1 MiB with room to grow
+helm template t helm/schnappy-observability/ --set runbooks.enabled=true --show-only templates/runbooks-configmap.yaml > /tmp/runbooks-cm.yaml \
+  || { echo "runbooks ConfigMap did not render" >&2; exit 1; }
+python3 - /tmp/runbooks-cm.yaml <<'PY_RUNBOOKS_CM' || exit 1
+import json, sys, yaml
+(cm,) = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["metadata"]["name"].endswith("-runbooks-content")]
+size = len(json.dumps(cm))
+ssa = (cm["metadata"].get("annotations") or {}).get("argocd.argoproj.io/sync-options", "")
+bad = [m for m, ok in (("not applied server-side (argocd.argoproj.io/sync-options: ServerSideApply=true)", "ServerSideApply=true" in ssa),
+                       (f"{size} bytes - past 900000 of a ConfigMap's 1 MiB", size <= 900000)) if not ok]
+for m in bad:
+    print(f"runbooks content ConfigMap: {m}", file=sys.stderr)
+if not bad:
+    print(f"runbooks content ConfigMap: {size} bytes, server-side")
+sys.exit(1 if bad else 0)
+PY_RUNBOOKS_CM

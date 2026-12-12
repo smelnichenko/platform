@@ -60,6 +60,11 @@ app.kubernetes.io/component: postgres
 {{- printf "%s-postgres" (include "schnappy.fullname" .) }}
 {{- end }}
 
+{{/* the CNPG cluster's Barman Cloud plugin ObjectStore (cnpg-objectstore.yaml): <cluster>-objectstore */}}
+{{- define "schnappy.postgres.objectStoreName" -}}
+{{- printf "%s-objectstore" (include "schnappy.postgres.serviceName" .) }}
+{{- end }}
+
 {{- define "schnappy.postgres.secretName" -}}
 {{- if .Values.postgres.existingSecret }}
 {{- .Values.postgres.existingSecret }}
