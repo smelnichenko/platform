@@ -139,7 +139,7 @@ kafka:
 scylla:
   enabled: true
   # the legacy StatefulSet's; with the operator each environment sets it (its schema Job's cqlsh, the cluster's version)
-  image: scylladb/scylla:2026.2.12
+  image: scylladb/scylla:2026.4.0
   replicas: 1
   args:
     - "--smp=2"
