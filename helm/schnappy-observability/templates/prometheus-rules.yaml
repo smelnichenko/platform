@@ -472,8 +472,9 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/PostgresBackupMissed"
             summary: "Postgres {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.cluster {{ "}}" }}: no successful backup for 26 h"
-        # a cluster with a backup store and no successful backup at all - by its store, not its ContinuousArchiving
-        # condition: CNPG 1.30 sets that True with no store too (the test environment's, 2026-10-14)
+        # a cluster with a backup store and no successful backup at all - by its store (its Barman Cloud plugin entry,
+        # kube-state-metrics-custom-resources.yaml), not its ContinuousArchiving condition: CNPG 1.30 sets that True with
+        # no store too (the test environment's, 2026-10-14)
         - alert: PostgresBackupNeverSucceeded
           expr: >-
             max without (instance, pod) (cnpg_cluster_backup_store_info)

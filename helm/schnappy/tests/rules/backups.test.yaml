@@ -104,8 +104,9 @@ tests:
         values: '0x1439 86400x360'
       - series: 'cnpg_cluster_last_successful_backup_timestamp_seconds{namespace="p", cluster="stale"}'
         values: '0x1800'
-      # a backup store, never a backup: after 26 h
-      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never"}'
+      # a backup store, never a backup: after 26 h - kube-state-metrics' series as the Barman Cloud plugin's entry makes
+      # it (its ObjectStore and archive as labels, carried into the alert)
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="never", object_store="never-objectstore", server_name="never-pg18"}'
         values: '1x1800'
       # a backup store, and backed up: never this alert (its own staleness is PostgresBackupMissed's)
       - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="fresh"}'
@@ -129,7 +130,7 @@ tests:
       - eval_time: 27h
         alertname: PostgresBackupNeverSucceeded
         exp_alerts:
-          - exp_labels: {severity: warning, namespace: p, cluster: never}
+          - exp_labels: {severity: warning, namespace: p, cluster: never, object_store: never-objectstore, server_name: never-pg18}
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupNeverSucceeded"
               summary: "Postgres p/never has a backup store but no successful backup"

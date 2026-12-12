@@ -1,10 +1,11 @@
 {{- if and .Values.prometheus.enabled (eq (.Values.kubeStateMetrics.enabled | toString) "true") -}}
 # Custom resources kube-state-metrics reports: CloudNativePG's Cluster status - its conditions (ContinuousArchiving,
 # LastBackupSucceeded, ...: 1 True, 0 False) and its last successful and failed backups' end (Unix time; none failed:
-# 0), and whether it has a backup store (an info series only then). Postgres' backups are CNPG's (no Job), and its
-# pods' own metrics port is not scraped (meshed): the Postgres backup alerts read these. Read on the Vagrant copy with
-# kube-state-metrics 2.18.0 and 2.20.0 (2026-10-09). And the operator's ScyllaDBManagerTasks - a live Scylla Manager
-# task, its type and Manager ID: the Scylla backup alerts count those tasks only (Manager exports deleted ones too).
+# 0), and whether it has a backup store - the Barman Cloud plugin's entry (an info series only then). Postgres' backups
+# are CNPG's (no Job), and its pods' own metrics port is not scraped (meshed): the Postgres backup alerts read these.
+# Read on the Vagrant copy with kube-state-metrics 2.18.0 and 2.20.0 (2026-10-09). And the operator's
+# ScyllaDBManagerTasks - a live Scylla Manager task, its type and Manager ID: the Scylla backup alerts count those tasks
+# only (Manager exports deleted ones too).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -48,15 +49,19 @@ data:
                   path: [status, lastFailedBackup]
                   nilIsZero: true
             - name: backup_store_info
-              help: "The Cluster has a backup store (barmanObjectStore) - no series without one"
+              help: "The Cluster archives through the Barman Cloud plugin (its spec.plugins entry barman-cloud.cloudnative-pg.io) - no series without one"
               each:
                 type: Info
                 info:
-                  path: [spec, backup, barmanObjectStore]
+                  # the plugins list's entry of that name, by kube-state-metrics' list lookup ("[key=value]": the first
+                  # entry whose key equals the value, nothing when none does) - the in-tree spec.backup.barmanObjectStore
+                  # until the plugin (CloudNativePG 1.32 removes it)
+                  path: [spec, plugins, "[name=barman-cloud.cloudnative-pg.io]"]
                   # an info series with no label from its path is not emitted (kube-state-metrics 2.18.0, read
-                  # against production 2026-10-14)
+                  # against production 2026-10-14): the entry's ObjectStore and the archive's name in it
                   labelsFromPath:
-                    destination_path: [destinationPath]
+                    object_store: [parameters, barmanObjectName]
+                    server_name: [parameters, serverName]
         - groupVersionKind: {group: scylla.scylladb.com, version: v1alpha1, kind: ScyllaDBManagerTask}
           metricNamePrefix: scylladb_manager_task
           labelsFromPath:

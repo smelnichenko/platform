@@ -1,0 +1,41 @@
+{{- if eq (.Values.cnpg.enabled | toString) "true" }}
+{{- $ephemeral := eq (.Values.cnpg.ephemeral | default false | toString) "true" }}
+{{- if or (and .Values.cnpg.backup (not $ephemeral)) .Values.cnpg.recovery }}
+# The Pi backup store as the Barman Cloud plugin reads it (CNPG-I; CloudNativePG's in-tree barmanObjectStore is removed in
+# 1.32): one per cluster, <cluster>-objectstore, beside it. The Cluster archives into it through its plugins entry and a
+# recovery reads it through its external cluster (cnpg-cluster.yaml) - each naming its own serverName there: the
+# plugin's CRD refuses one here. A recovery with backups off renders it too: the external cluster has no store without it
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ include "schnappy.postgres.objectStoreName" . }}
+  labels:
+    {{- include "schnappy.postgres.labels" . | nindent 4 }}
+spec:
+  # base backups and their WAL older than this are removed from the store (none was set until 2026-10: every backup
+  # kept) - the Cluster's spec.backup.retentionPolicy until the plugin
+  retentionPolicy: {{ .Values.cnpg.backupRetention | default "30d" | quote }}
+  configuration:
+    destinationPath: {{ .Values.cnpg.backupDestination | default "s3://postgres-backups/" }}
+    endpointURL: {{ .Values.cnpg.backupEndpoint }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ .Values.cnpg.backupSecret }}
+        key: {{ .Values.cnpg.backupAccessKeyName | default "ACCESS_KEY" }}
+      secretAccessKey:
+        name: {{ .Values.cnpg.backupSecret }}
+        key: {{ .Values.cnpg.backupSecretKeyName | default "SECRET_KEY" }}
+    wal:
+      compression: gzip
+      {{- if .Values.cnpg.recovery }}
+      # a recovery fetches 4 WAL files at a time, as the in-tree recovery source did (the archive pushes up to 4 then too)
+      maxParallel: 4
+      {{- end }}
+    data:
+      compression: gzip
+  # the plugin's sidecar in each instance pod (plugin-barman-cloud): it runs barman-cloud's archive, backup and restore
+  instanceSidecarConfiguration:
+    resources:
+      {{- toYaml .Values.cnpg.backupSidecarResources | nindent 6 }}
+{{- end }}
+{{- end }}

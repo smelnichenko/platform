@@ -86,21 +86,15 @@ spec:
     {{- end }}
 
   {{- if .Values.cnpg.recovery }}
+  # the archive a recovery reads: recoveryServerName's, through the Barman Cloud plugin and this cluster's ObjectStore
+  # (cnpg-objectstore.yaml - the store, its keys). Archiving is the plugins entry's below, never this one's
   externalClusters:
     - name: backup-source
-      barmanObjectStore:
-        destinationPath: {{ .Values.cnpg.backupDestination | default "s3://postgres-backups/" }}
-        endpointURL: {{ .Values.cnpg.backupEndpoint }}
-        serverName: {{ .Values.cnpg.recoveryServerName | default (include "schnappy.postgres.serviceName" .) }}
-        s3Credentials:
-          accessKeyId:
-            name: {{ .Values.cnpg.backupSecret }}
-            key: {{ .Values.cnpg.backupAccessKeyName | default "ACCESS_KEY" }}
-          secretAccessKey:
-            name: {{ .Values.cnpg.backupSecret }}
-            key: {{ .Values.cnpg.backupSecretKeyName | default "SECRET_KEY" }}
-        wal:
-          maxParallel: 4
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: {{ include "schnappy.postgres.objectStoreName" . }}
+          serverName: {{ .Values.cnpg.recoveryServerName | default (include "schnappy.postgres.serviceName" .) }}
   {{- else if .Values.cnpg.import }}
   externalClusters:
     - name: old-postgres
@@ -143,26 +137,15 @@ spec:
   {{- end }}
 
   {{- if and .Values.cnpg.backup (not $ephemeral) }}
-  backup:
-    # base backups and their WAL older than this are removed from the store after each backup (none was set until
-    # 2026-10: every backup kept)
-    retentionPolicy: {{ .Values.cnpg.backupRetention | default "30d" | quote }}
-    barmanObjectStore:
-      destinationPath: {{ .Values.cnpg.backupDestination | default "s3://postgres-backups/" }}
-      endpointURL: {{ .Values.cnpg.backupEndpoint }}
-      {{- if .Values.cnpg.backupServerName }}
-      serverName: {{ .Values.cnpg.backupServerName }}
-      {{- end }}
-      s3Credentials:
-        accessKeyId:
-          name: {{ .Values.cnpg.backupSecret }}
-          key: {{ .Values.cnpg.backupAccessKeyName | default "ACCESS_KEY" }}
-        secretAccessKey:
-          name: {{ .Values.cnpg.backupSecret }}
-          key: {{ .Values.cnpg.backupSecretKeyName | default "SECRET_KEY" }}
-      wal:
-        compression: gzip
-      data:
-        compression: gzip
+  # base backups and WAL archiving through the Barman Cloud plugin (CNPG-I; CloudNativePG's in-tree barmanObjectStore is
+  # removed in 1.32): the store, its keys, compression and retention in this cluster's ObjectStore
+  # (cnpg-objectstore.yaml), the archive's name in the bucket here - the cluster's name when backupServerName is unset,
+  # as the in-tree default was. The plugin's sidecar (plugin-barman-cloud) runs beside postgres in each instance
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ include "schnappy.postgres.objectStoreName" . }}
+        serverName: {{ .Values.cnpg.backupServerName | default (include "schnappy.postgres.serviceName" .) }}
   {{- end }}
 {{- end }}

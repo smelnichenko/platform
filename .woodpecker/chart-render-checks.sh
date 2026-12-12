@@ -166,6 +166,36 @@ echo "$crs" | grep -q 'kind: Cluster' && echo "$crs" | grep -q 'group: postgresq
 for m in condition last_successful_backup_timestamp_seconds; do
   echo "$crs" | grep -q "name: $m$" || fail "no cnpg_cluster_$m metric"
 done
+# the backup store's series (PostgresBackupNeverSucceeded's): the Cluster's Barman Cloud plugin entry, by kube-state-metrics'
+# list lookup ("[key=value]") on the very name schnappy-data gives it, its labels that entry's ObjectStore and archive -
+# both rendered there (an info series with no label from its path is not emitted). The in-tree
+# spec.backup.barmanObjectStore until the plugin: a lookup on any other name, or any other path, reads nothing
+helm template t helm/schnappy-data/ --set postgres.password=x --set cnpg.enabled=true --set cnpg.backup=true \
+  --show-only templates/cnpg-cluster.yaml > .ci-out/ksm-store-cluster.yaml || fail "schnappy-data's Cluster with backups did not render"
+echo "$crs" > .ci-out/ksm-store-crs.yaml
+python3 - .ci-out/ksm-store-crs.yaml .ci-out/ksm-store-cluster.yaml <<'PY_KSM_STORE' || fail "kube-state-metrics' backup store series is not the plugin entry's (said above)"
+import sys, yaml
+def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
+    if not ok:
+        sys.exit(why)
+crs = yaml.safe_load(yaml.safe_load(open(sys.argv[1]))["data"]["custom-resources.yaml"])
+cluster = yaml.safe_load(open(sys.argv[2]))
+res = [r for r in crs["spec"]["resources"]
+       if r["groupVersionKind"] == {"group": "postgresql.cnpg.io", "version": "v1", "kind": "Cluster"}]
+need(len(res) == 1, "the config's CNPG Cluster resources: %d" % len(res))
+store = [m for m in res[0]["metrics"] if m["name"] == "backup_store_info"]
+need(len(store) == 1 and store[0]["each"].get("type") == "Info", "backup_store_info: %s" % store)
+info = store[0]["each"]["info"]
+plugins = cluster["spec"].get("plugins") or []
+need(len(plugins) == 1, "schnappy-data's Cluster plugins: %s" % plugins)
+want = ["spec", "plugins", "[name=%s]" % plugins[0]["name"]]
+need(info.get("path") == want, "backup_store_info's path %s, not the Cluster's plugin entry %s" % (info.get("path"), want))
+labels = info.get("labelsFromPath") or {}
+need(labels == {"object_store": ["parameters", "barmanObjectName"], "server_name": ["parameters", "serverName"]},
+     "backup_store_info's labels: %s" % labels)
+params = plugins[0].get("parameters") or {}
+need(params.get("barmanObjectName") and params.get("serverName"), "the plugin entry's parameters: %s" % params)
+PY_KSM_STORE
 ksmobs --show-only templates/kube-state-metrics-rbac.yaml | awk '/apiGroups: \["postgresql.cnpg.io"\]/ {g=1} g && /- clusters/ {print "ok"; exit}' \
   | grep -q ok || fail "kube-state-metrics may not list CNPG's Clusters"
 # schnappy-data's Postgres backup alerts matched postgres-backup Jobs that do not exist: gone, the CNPG ones instead

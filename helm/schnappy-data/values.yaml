@@ -247,10 +247,15 @@ cnpg:
   instances: 1
   import: false
   backup: false
-  # how long the store keeps base backups and their WAL (spec.backup.retentionPolicy: <n>d|w|m)
+  # how long the store keeps base backups and their WAL (the ObjectStore's spec.retentionPolicy: <n>d|w|m)
   backupRetention: "30d"
   backupEndpoint: ""
   backupSecret: ""
+  # the Barman Cloud plugin's sidecar in each instance pod (the ObjectStore's instanceSidecarConfiguration.resources):
+  # barman-cloud's WAL pushes and base backups - no CPU limit
+  backupSidecarResources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
   # When true, the chart emits a small single-instance Cluster (no
   # backup, no HA, small PVC) suitable for vagrant tests + per-PR
   # preview namespaces. Per-service users still come from the same
