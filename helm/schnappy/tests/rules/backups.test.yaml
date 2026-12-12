@@ -68,11 +68,13 @@ tests:
       # the Clusters' status scraped (the "test" one's Ready): watched
       - eval_time: 60m
         alertname: PostgresBackupsUnwatched
-  # kube-state-metrics' CNPG series gone at 30 m (its custom-resource config broken, or it not scraped): after 30 m more
+  # kube-state-metrics' CNPG status series gone at 30 m (its custom-resource config broken, or it not scraped): after 30 m more
   - interval: 1m
     input_series:
       - series: 'cnpg_cluster_condition{namespace="p", cluster="ok", type="Ready"}'
         values: '1x30'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="ok", object_store="ok-objectstore", server_name="ok-pg19"}'
+        values: '1x90'
     alert_rule_test:
       - eval_time: 50m
         alertname: PostgresBackupsUnwatched
@@ -82,7 +84,25 @@ tests:
           - exp_labels: {severity: warning, type: Ready}
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupsUnwatched"
-              summary: "No CNPG Cluster's status scraped - Postgres' backups and archiving are watched by nothing"
+              summary: "No CNPG Cluster's status or backup store scraped - Postgres' backups and archiving are watched by nothing"
+  # the status there but no Cluster's backup store listed (the plugins lookup or its config broken): the backup alerts
+  # blind as well - after 30 m
+  - interval: 1m
+    input_series:
+      - series: 'cnpg_cluster_condition{namespace="p", cluster="ok", type="Ready"}'
+        values: '1x90'
+      - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="ok", object_store="ok-objectstore", server_name="ok-pg19"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PostgresBackupsUnwatched
+      - eval_time: 70m
+        alertname: PostgresBackupsUnwatched
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/PostgresBackupsUnwatched"
+              summary: "No CNPG Cluster's status or backup store scraped - Postgres' backups and archiving are watched by nothing"
   # a backup that never ends (its status lost: an API server restart during it, 2026-10-15) - stuck after 3 h; one that
   # runs 2 h and ends, and a failed one, never
   - interval: 1m

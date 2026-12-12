@@ -497,16 +497,17 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/PostgresBackupNeverSucceeded"
             summary: "Postgres {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.cluster {{ "}}" }} has a backup store but no successful backup"
-        # every alert above reads CNPG's Cluster status through kube-state-metrics' custom resources: that config broken
-        # or kube-state-metrics not scraped, they all go quiet - no series, nothing to fire on
+        # every alert above reads CNPG's Cluster status, and the backup alerts each Cluster's plugin store, through
+        # kube-state-metrics' custom resources: that config broken or kube-state-metrics not scraped, they all go quiet -
+        # no series, nothing to fire on. Production's clusters all have a store: none listed is the same blindness
         - alert: PostgresBackupsUnwatched
-          expr: absent(cnpg_cluster_condition{type="Ready"})
+          expr: absent(cnpg_cluster_condition{type="Ready"}) or absent(cnpg_cluster_backup_store_info)
           for: 30m
           labels:
             severity: warning
           annotations:
             runbook_url: "https://runbooks.pmon.dev/PostgresBackupsUnwatched"
-            summary: "No CNPG Cluster's status scraped - Postgres' backups and archiving are watched by nothing"
+            summary: "No CNPG Cluster's status or backup store scraped - Postgres' backups and archiving are watched by nothing"
         # ClickHouse's logs backup (clickhouse-backup.yaml's CronJob): its last success as kube-state-metrics reads the
         # CronJob - a failed run is KubeJobFailed's; these say no backup has landed for a day, or none ever
         - alert: ClickHouseBackupMissed
