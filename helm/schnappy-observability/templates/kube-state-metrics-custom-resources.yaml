@@ -1,9 +1,11 @@
 {{- if and .Values.prometheus.enabled (eq (.Values.kubeStateMetrics.enabled | toString) "true") -}}
 # Custom resources kube-state-metrics reports: CloudNativePG's Cluster status - its conditions (ContinuousArchiving,
 # LastBackupSucceeded, ...: 1 True, 0 False) and its last successful and failed backups' end (Unix time; none failed:
-# 0), and whether it has a backup store - the Barman Cloud plugin's entry (an info series only then). Postgres' backups
-# are CNPG's (no Job), and its pods' own metrics port is not scraped (meshed): the Postgres backup alerts read these.
-# Read on the Vagrant copy with kube-state-metrics 2.18.0 and 2.20.0 (2026-10-09). And the operator's
+# 0), and whether it has a backup store - the Barman Cloud plugin's entry (an info series only then); the plugin's
+# ObjectStores - each archive's last successful base backup, as the plugin records it (CloudNativePG sets no Cluster
+# status.lastSuccessfulBackup for a plugin's backups). Postgres' backups are CNPG's (no Job), and its pods' own metrics
+# port is not scraped (meshed): the Postgres backup alerts read these. Read on the Vagrant copy with
+# kube-state-metrics 2.18.0 and 2.20.0 (2026-10-09). And the operator's
 # ScyllaDBManagerTasks - a live Scylla Manager task, its type and Manager ID: the Scylla backup alerts count those tasks
 # only (Manager exports deleted ones too).
 apiVersion: v1
@@ -35,6 +37,8 @@ data:
                     # LastBackupFailed after one failed: the alert tells the two apart by it
                     reason: [reason]
                   valueFrom: [status]
+            # the in-tree barmanObjectStore's alone: CloudNativePG 1.31 sets neither for a plugin's backups (its API:
+            # "not set for backup plugins") - the alerts read the ObjectStore's below
             - name: last_successful_backup_timestamp_seconds
               help: "When the Cluster's last successful backup ended"
               each:
@@ -62,6 +66,27 @@ data:
                   labelsFromPath:
                     object_store: [parameters, barmanObjectName]
                     server_name: [parameters, serverName]
+        # the Barman Cloud plugin's ObjectStores (barmancloud.cnpg.io): status.serverRecoveryWindow maps each archive
+        # (serverName) to its first recoverability point and last successful and failed base backup - the plugin's
+        # sidecar on the primary writes it after each backup and at each catalog maintenance (every 30 minutes, the
+        # store's retentionPolicyIntervalSeconds), from the bucket's own catalog. Labelled as backup_store_info is
+        # (object_store, server_name): the alerts judge each Cluster by the archive its plugins entry writes now
+        - groupVersionKind: {group: barmancloud.cnpg.io, version: v1, kind: ObjectStore}
+          metricNamePrefix: barmancloud_objectstore
+          labelsFromPath:
+            namespace: [metadata, namespace]
+            object_store: [metadata, name]
+          metrics:
+            - name: last_successful_backup_timestamp_seconds
+              help: "When each archive's (server_name's) last successful base backup in the ObjectStore ended - no series for an archive with none"
+              each:
+                type: Gauge
+                gauge:
+                  # a series per map entry, its key the label (kube-state-metrics' labelFromKey), its value the entry's
+                  # RFC3339 time as Unix seconds; an entry without the time makes none
+                  path: [status, serverRecoveryWindow]
+                  labelFromKey: server_name
+                  valueFrom: [lastSuccessfulBackupTime]
         - groupVersionKind: {group: scylla.scylladb.com, version: v1alpha1, kind: ScyllaDBManagerTask}
           metricNamePrefix: scylladb_manager_task
           labelsFromPath:

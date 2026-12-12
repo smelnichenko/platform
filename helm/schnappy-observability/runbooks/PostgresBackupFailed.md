@@ -15,9 +15,12 @@ The newest restorable base backup is older than intended; with WAL archiving als
 ```bash
 NS=<namespace from the alert>; C=<cluster from the alert>
 kubectl -n $NS get clusters.postgresql.cnpg.io $C -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}'
-kubectl -n $NS get clusters.postgresql.cnpg.io $C -o jsonpath='{.status.lastSuccessfulBackup} {.status.lastFailedBackup}{"\n"}'
-# the Barman Cloud plugin's own record, per archive (serverName): first recoverability point, last successful and failed backup
-kubectl -n $NS get objectstores.barmancloud.cnpg.io $C-objectstore -o jsonpath='{.status.serverRecoveryWindow}{"\n"}'
+# the ObjectStore and the archive (serverName) the Cluster writes now - its Barman Cloud plugin entry's - and each
+# archive's recovery window in that ObjectStore: first recoverability point, last successful and last failed base backup.
+# The plugin's record, and the backup alerts' (CloudNativePG sets no status.lastSuccessfulBackup for a plugin's backups)
+OS=$(kubectl -n $NS get clusters.postgresql.cnpg.io $C -o jsonpath='{.spec.plugins[?(@.name=="barman-cloud.cloudnative-pg.io")].parameters.barmanObjectName}')
+SRV=$(kubectl -n $NS get clusters.postgresql.cnpg.io $C -o jsonpath='{.spec.plugins[?(@.name=="barman-cloud.cloudnative-pg.io")].parameters.serverName}')
+echo "archives $SRV into $OS"; kubectl -n $NS get objectstores.barmancloud.cnpg.io $OS -o jsonpath='{.status.serverRecoveryWindow}{"\n"}'
 kubectl -n $NS get backups.postgresql.cnpg.io --sort-by=.metadata.creationTimestamp | tail -5
 # barman-cloud runs in the plugin's sidecar (plugin-barman-cloud), postgres' wal-archive calls it
 P=$(kubectl -n $NS get clusters.postgresql.cnpg.io $C -o jsonpath='{.status.currentPrimary}')
