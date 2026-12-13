@@ -77,4 +77,6 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `data.public.lu` | `places:lu` - the data.public.lu records of ACT's register (CACLR), BD-Adresses and limadmin (`caclrRecordUrl`, `addressesRecordUrl`, `boundariesRecordUrl`), listing each week's files (the folder changes every week) |
 | `download.data.public.lu` | `places:lu` - ACT's files (CC0): the register's zip (2 MB - communes, localités, quartiers, every building's postcode), BD-Adresses (28 MB - every address's LAU2 and point), limadmin (1.2 MB - the cantons and LAU2 codes) |
 | `maps.vdl.lu` | `places:lu` - the Ville de Luxembourg's quartier polygons (`quartiersUrl`, CC BY, "© Ville de Luxembourg", 0.3 MB) |
+| `address.gov.mt` | `places:mt` - the Address Registrar's Government Registers API (CC BY 4.0, keyless JSON): the regions, local councils and localities (`regionsUrl`, `councilsUrl`, `localitiesUrl`, 15 KB in all) |
+| `haleconnect.com` | `places:mt` - the Local Government Division's INSPIRE local council units (`unitsUrl`, a WFS's GeoJSON, 4.6 MB, CC BY 4.0): each council's LAU code and boundary |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
