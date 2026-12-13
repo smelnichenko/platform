@@ -71,4 +71,7 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `vdp.cuzk.gov.cz` | `places:cz` - ČÚZK's RÚIAN files (CC BY 4.0): the addresses' zip (63 MB, every address's PSČ), the units' state and history files (`unitsUrl`, `historyUrl`) |
 | `data.bev.gv.at` | `places:at` - BEV's address register extract (CC BY 4.0): the current one (`registerUrl`, 118 MB zip, published twice a year - Gemeinden, Ortschaften, every address's postcode) and the oldest archived one (`historyUrl`, 2016-04-01, for former names) |
 | `www.statistik.at` | `places:at` - Statistik Austria's OGD layers (CC BY 4.0) on its WFS: the politische Bezirke (`bezirkeUrl`, 26 MB with boundaries) and the Ortschaft centroids (`pointsUrl`) |
+| `www.data.gouv.fr` | `places:fr` - the Code officiel géographique's record (`cogRecordUrl`), listing each year's files (INSEE's folder changes every year) |
+| `www.insee.fr` | `places:fr` - INSEE's COG files (Licence Ouverte): the communes, départements, events and code-name pairs since 1943 of the newest year |
+| `data.laposte.fr` | `places:fr` - La Poste's Base officielle des codes postaux (`postalUrl`, Licence Ouverte, 4 MB): postcodes and a point a commune |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
