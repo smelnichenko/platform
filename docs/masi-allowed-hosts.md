@@ -92,4 +92,9 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `stat.gov.pl` | `places:pl` - GUS's TERYT-to-KTS table (`tablica_kts-teryt_<year>.xls`): each gmina's LAU code |
 | `opendata.geoportal.gov.pl` | `places:pl` - GUGiK's PRG address points (16 voivodeship zips, 593 MB in all - every address's postcode, locality and point) |
 | `avoindata.prh.fi` | `register:fi` - the Finnish Patent and Registration Office's open data API (YTJ, CC BY 4.0): every company's business ID, name, form, status and address (`all_companies`, one zip) |
+| `data.gov.ro` | `places:ro` - data.gov.ro's CKAN search for INS's newest SIRUTA record, and its CSV (CC BY 4.0): every județ, UAT, locality and sector of Bucharest with its postcode |
+| `services-eu1.arcgis.com` | `places:ro` - ANCPI's administrative units on ArcGIS Online (CC BY 4.0), paged by OBJECTID in WGS 84: a point inside each UAT and sector |
+| `www.istat.it` | `places:it` - ISTAT's comuni workbook, 2021 localities and sub-municipal areas (CC BY 4.0) |
+| `www.anagrafenazionale.interno.it` | `places:it` - ANPR's archive of comuni since 1861 (CC BY 4.0): dated renames and suppressions |
+| `indicepa.gov.it` | `places:it` - IndicePA's bodies (CC BY 4.0): each comune's town hall CAP (only the code and CAP columns are read) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
