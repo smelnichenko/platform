@@ -79,4 +79,6 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `maps.vdl.lu` | `places:lu` - the Ville de Luxembourg's quartier polygons (`quartiersUrl`, CC BY, "© Ville de Luxembourg", 0.3 MB) |
 | `address.gov.mt` | `places:mt` - the Address Registrar's Government Registers API (CC BY 4.0, keyless JSON): the regions, local councils and localities (`regionsUrl`, `councilsUrl`, `localitiesUrl`, 15 KB in all) |
 | `haleconnect.com` | `places:mt` - the Local Government Division's INSPIRE local council units (`unitsUrl`, a WFS's GeoJSON, 4.6 MB, CC BY 4.0): each council's LAU code and boundary |
+| `metais.slovensko.sk` | `places:sk` - the MetaIS basic codelists (CC BY 4.0): CL000024 okresy, CL000025 municipalities, CL010141 municipality parts (keyless CSV downloads) |
+| `rageo.minv.sk` | `places:sk` - the Ministry of Interior's address register WFS (`addressesUrl`, CSV, CC0): every address's postcode, municipality, part and point, in pages of 1,000,000 rows (two, 207 MB) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
