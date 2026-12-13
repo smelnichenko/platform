@@ -69,4 +69,6 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `data.gov.lv` | `places:lv` - the State Land Service's address register (VZD, CC BY 4.0): the portal's package listing (`packageUrl`) and the files it names - novadi, towns, parishes, villages, streets, building addresses (142 MB), their history and centroids |
 | `atom.cuzk.cz` | `places:cz` - ČÚZK's dataset ATOM feed that names the month's RÚIAN address file (`atomUrl`) |
 | `vdp.cuzk.gov.cz` | `places:cz` - ČÚZK's RÚIAN files (CC BY 4.0): the addresses' zip (63 MB, every address's PSČ), the units' state and history files (`unitsUrl`, `historyUrl`) |
+| `data.bev.gv.at` | `places:at` - BEV's address register extract (CC BY 4.0): the current one (`registerUrl`, 118 MB zip, published twice a year - Gemeinden, Ortschaften, every address's postcode) and the oldest archived one (`historyUrl`, 2016-04-01, for former names) |
+| `www.statistik.at` | `places:at` - Statistik Austria's OGD layers (CC BY 4.0) on its WFS: the politische Bezirke (`bezirkeUrl`, 26 MB with boundaries) and the Ortschaft centroids (`pointsUrl`) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
