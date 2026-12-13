@@ -74,4 +74,7 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `www.data.gouv.fr` | `places:fr` - the Code officiel géographique's record (`cogRecordUrl`), listing each year's files (INSEE's folder changes every year) |
 | `www.insee.fr` | `places:fr` - INSEE's COG files (Licence Ouverte): the communes, départements, events and code-name pairs since 1943 of the newest year |
 | `data.laposte.fr` | `places:fr` - La Poste's Base officielle des codes postaux (`postalUrl`, Licence Ouverte, 4 MB): postcodes and a point a commune |
+| `data.public.lu` | `places:lu` - the data.public.lu records of ACT's register (CACLR), BD-Adresses and limadmin (`caclrRecordUrl`, `addressesRecordUrl`, `boundariesRecordUrl`), listing each week's files (the folder changes every week) |
+| `download.data.public.lu` | `places:lu` - ACT's files (CC0): the register's zip (2 MB - communes, localités, quartiers, every building's postcode), BD-Adresses (28 MB - every address's LAU2 and point), limadmin (1.2 MB - the cantons and LAU2 codes) |
+| `maps.vdl.lu` | `places:lu` - the Ville de Luxembourg's quartier polygons (`quartiersUrl`, CC BY, "© Ville de Luxembourg", 0.3 MB) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
