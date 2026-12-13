@@ -450,6 +450,20 @@ masiService:
       - www.istat.it
       - www.anagrafenazionale.interno.it
       - indicepa.gov.it
+      # Finland's places (source places:fi, monthly): Statistics Finland's classifications (api.stat.fi; data.stat.fi's
+      # certificate has expired) and its Paavo postcode areas (geo.stat.fi), stat.fi's change notes, Posti's postcode
+      # files, Helsinki's districts (kartta.hel.fi)
+      - api.stat.fi
+      - stat.fi
+      - geo.stat.fi
+      - www.posti.fi
+      - kartta.hel.fi
+      # Denmark's places (source places:dk, monthly): Statistics Denmark's classifications and workbook (www.dst.dk) and
+      # its StatBank tables (api.statbank.dk) - every other official Danish service needs a key
+      - www.dst.dk
+      - api.statbank.dk
+      # Belgium's places (source places:be, monthly): Flanders' 2025 merger tables
+      - assets.vlaanderen.be
   # Chromium for BROWSER collectors: its own pod, connected over CDP. The masi image never
   # contains a browser. Pinned by its release tag AND digest in one field (tag@digest - the form Renovate's helm-values
   # manager moves both of; a digest key alone it cannot update, 2026-11-21); the CD sed anchor (`# masi$`) never
