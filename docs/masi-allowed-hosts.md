@@ -97,4 +97,12 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `www.istat.it` | `places:it` - ISTAT's comuni workbook, 2021 localities and sub-municipal areas (CC BY 4.0) |
 | `www.anagrafenazionale.interno.it` | `places:it` - ANPR's archive of comuni since 1861 (CC BY 4.0): dated renames and suppressions |
 | `indicepa.gov.it` | `places:it` - IndicePA's bodies (CC BY 4.0): each comune's town hall CAP (only the code and CAP columns are read) |
+| `api.stat.fi` | `places:fi` - Statistics Finland's classification service (CC BY 4.0): kunnat, maakunnat, their names, language and NUTS of the run's year |
+| `stat.fi` | `places:fi` - Statistics Finland's yearly municipality change notes (the successors of mergers since 2017) |
+| `geo.stat.fi` | `places:fi` - Statistics Finland's Paavo postcode areas (WFS, CC BY 4.0): a point inside each place |
+| `www.posti.fi` | `places:fi` - Posti's postcode files (PCF, BAF; free to redistribute with its terms and the download date) |
+| `kartta.hel.fi` | `places:fi` - the City of Helsinki's districts (WFS): their names and boundaries |
+| `www.dst.dk` | `places:dk` - Statistics Denmark's classifications and workbook (free, "Kilde: Danmarks Statistik") |
+| `api.statbank.dk` | `places:dk` - Statistics Denmark's StatBank tables: parishes, urban areas, postcodes by municipality |
+| `assets.vlaanderen.be` | `places:be` - Flanders' 2025 municipality merger tables (no licence stated) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
