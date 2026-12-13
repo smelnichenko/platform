@@ -81,4 +81,15 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `haleconnect.com` | `places:mt` - the Local Government Division's INSPIRE local council units (`unitsUrl`, a WFS's GeoJSON, 4.6 MB, CC BY 4.0): each council's LAU code and boundary |
 | `metais.slovensko.sk` | `places:sk` - the MetaIS basic codelists (CC BY 4.0): CL000024 okresy, CL000025 municipalities, CL010141 municipality parts (keyless CSV downloads) |
 | `rageo.minv.sk` | `places:sk` - the Ministry of Interior's address register WFS (`addressesUrl`, CSV, CC0): every address's postcode, municipality, part and point, in pages of 1,000,000 rows (two, 207 MB) |
+| `opendata.cbs.nl` | `places:nl` - CBS's OData tables (CC BY 4.0): the gemeenten of the year with their province (86247NED, 0.8 MB) and every gemeente since 1830 with its dates (37230ned's RegioS) |
+| `service.pdok.nl` | `places:nl` - the Kadaster's BAG extract (`lvbag-extract-nl.zip`, Public Domain Mark): its woonplaatsen and address members read by HTTP range out of the 3.7 GB zip, never downloaded whole |
+| `api.pdok.nl` | `places:nl` - the Kadaster's gemeente boundaries (BRK bestuurlijke gebieden, OGC API Features, 27 MB GeoJSON) |
+| `www.ine.es` | `places:es` - INE's street register (callejero, CC BY 4.0): the national zip (50 MB - every municipio and entidad singular by its 11-digit code, with postcodes), twice a year. Its server sends no intermediate certificate |
+| `api-features.ign.es` | `places:es` - IGN's populated places (OGC API Features, CC BY 4.0): núcleos and other places, with points |
+| `statbel.fgov.be` | `places:be` - Statbel's REFNIS codes (municipalities, arrondissements, provinces, regions, with history) and the statistical sectors (sub-municipalities) |
+| `opendata.bosa.be` | `places:be` - BOSA's BeST addresses (CC BY 4.0): three regional zips (231 MB - every address's postcode, municipality and point) and the postal streets (Wallonia's parts of municipality) |
+| `eteryt.stat.gov.pl` | `places:pl` - GUS's TERYT full files by POST (TERC units, SIMC localities, WMRODZ kinds) |
+| `stat.gov.pl` | `places:pl` - GUS's TERYT-to-KTS table (`tablica_kts-teryt_<year>.xls`): each gmina's LAU code |
+| `opendata.geoportal.gov.pl` | `places:pl` - GUGiK's PRG address points (16 voivodeship zips, 593 MB in all - every address's postcode, locality and point) |
+| `avoindata.prh.fi` | `register:fi` - the Finnish Patent and Registration Office's open data API (YTJ, CC BY 4.0): every company's business ID, name, form, status and address (`all_companies`, one zip) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
