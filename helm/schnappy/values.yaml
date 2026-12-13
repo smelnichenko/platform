@@ -441,7 +441,8 @@ masiService:
       # Finland's company register (source register:fi): PRH's open data API (YTJ, every company)
       - avoindata.prh.fi
       # Romania's places (source places:ro, monthly): INS's SIRUTA through data.gov.ro's CKAN search, ANCPI's
-      # administrative units (an ArcGIS Online feature service)
+      # administrative units (an ArcGIS Online feature service). services-eu1.arcgis.com is ArcGIS Online's shared host:
+      # many organisations' services sit behind it - masi reaches only the URL its source's config names
       - data.gov.ro
       - services-eu1.arcgis.com
       # Italy's places (source places:it, monthly): ISTAT's comuni, localities and areas, ANPR's archive of comuni,
