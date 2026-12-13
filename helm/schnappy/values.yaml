@@ -401,6 +401,10 @@ masiService:
       # Czechia's places (source places:cz, monthly): ČÚZK's RÚIAN - the ATOM feed naming the address file, and the files
       - atom.cuzk.cz
       - vdp.cuzk.gov.cz
+      # Austria's places (source places:at, monthly): BEV's address register extracts, Statistik Austria's Bezirke and
+      # Ortschaft centroids (WFS)
+      - data.bev.gv.at
+      - www.statistik.at
   # Chromium for BROWSER collectors: its own pod, connected over CDP. The masi image never
   # contains a browser. Pinned by its release tag AND digest in one field (tag@digest - the form Renovate's helm-values
   # manager moves both of; a digest key alone it cannot update, 2026-11-21); the CD sed anchor (`# masi$`) never
