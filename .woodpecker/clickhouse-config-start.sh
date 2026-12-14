@@ -3,7 +3,9 @@
 # the chart's): a config the server refuses fails here, not at production's next restart - a ttl setting beside a
 # system log's own engine stopped the server at its start (26.8, 2026-10-16). Then every system log it keeps has its
 # TTL (crash_log aside: a crash's record is kept) - with none they grew without end (52 GB on ten, 2026-10-16). And the
-# logs schema reaches the table already on ten, whose inserts from fluent-bit are on the disk when answered.
+# logs schema reaches the table already on ten, whose inserts from fluent-bit are on the disk when answered, and are
+# asynchronous (gathered with others into one part). Its metrics are served where the pod's annotations say, the
+# detached parts' count (ClickHouseDetachedParts') among them.
 set -eu
 chart=$(sed -n '/^clickhouse:/,/^[a-z]/s/^  image: *//p' helm/schnappy-observability/values.yaml)
 [ -n "${CI_STEP_IMAGE_CHECK:-}" ] && [ "$CI_STEP_IMAGE_CHECK" = "$chart" ] \
@@ -70,6 +72,18 @@ uri=$(sed -n 's/^ *URI  *//p' helm/schnappy-observability/templates/fluentbit-co
 insert_err=$(printf '{"timestamp":"2026-12-05T20:00:00.123456Z","namespace":"ci","app":"ci","pod":"p","message":"a line"}\n' \
   | wget -qO- --header 'X-ClickHouse-User: schnappy' --header 'X-ClickHouse-Key: ci' --post-file=- \
       "http://localhost:8123${uri}&query_id=ci-podlogs-insert" 2>&1) || insert_err="${insert_err:-wget failed} (URI '$uri')"
+# its metrics as Prometheus reads them (config.xml's <prometheus>: the port and path the pod's annotations name, the
+# render checks hold the two together): the detached parts' count among them - a heavy metric, absent unless
+# asynchronous_metrics_enable_heavy_metrics is on - within 30 s of the start; a few thousand series
+mport=$(sed -n '/<prometheus>/,/<\/prometheus>/s#.*<port>\([0-9]*\)</port>.*#\1#p' "$f/clickhouse-config.xml")
+mpath=$(sed -n '/<prometheus>/,/<\/prometheus>/s#.*<endpoint>\([^<]*\)</endpoint>.*#\1#p' "$f/clickhouse-config.xml")
+i=0 metrics=''
+until echo "$metrics" | grep -q '^ClickHouseAsyncMetrics_NumberOfDetachedParts '; do
+  i=$((i + 1)); [ "$i" -le 30 ] || break
+  sleep 1
+  metrics=$(wget -qO- "http://localhost:${mport:-none}${mpath:-/none}" 2>&1) || true
+done
+series=$(echo "$metrics" | grep -vc '^#' || true)
 want=${chart##*:}; want=${want%%@*}; want=${want%%-*}
 [ "$running" = "$want" ] || { kill "$server"; echo "FAIL the server started is ClickHouse $running, not the chart's $want"; exit 1; }
 q 'SYSTEM FLUSH LOGS'
@@ -82,6 +96,9 @@ syncs=$(q "select sum(ProfileEvents['FileSync']), sum(ProfileEvents['DirectorySy
              (select flush_query_id from system.asynchronous_insert_log where query_id = 'ci-podlogs-insert'))" 2>&1) || true
 nowait=$(q "select countIf(Settings['wait_for_async_insert'] = '0') from system.query_log
             where query_id = 'ci-podlogs-insert' and type = 'QueryFinish'" 2>&1) || true
+# the insert went asynchronous (async_insert=1 in the URI: compatibility 25.8 turns it off for every other insert) and
+# its flush wrote it
+async=$(q "select countIf(status = 'Ok') from system.asynchronous_insert_log where query_id = 'ci-podlogs-insert'" 2>&1) || true
 # the files of the part that insert made (the table's one part): every one synced
 part=$(q "select path from system.parts where database = 'logs' and table = 'podlogs' and active" 2>&1) || true
 files=$(find "$part" -type f 2> /dev/null | wc -l)
@@ -96,10 +113,14 @@ for s in fsync_after_insert fsync_part_directory; do
   case "$new_settings" in *"$s = 1"*) ;; *) echo "FAIL a new logs.podlogs without $s = 1 - its settings: '$new_settings'"; exit 1 ;; esac
   case "$ten_settings" in *"$s = 1"*) ;; *) echo "FAIL logs.podlogs as on ten without $s = 1 after the schema - its settings: '$ten_settings'"; exit 1 ;; esac
 done
+echo "$metrics" | grep -q '^ClickHouseAsyncMetrics_NumberOfDetachedParts ' \
+  || { echo "FAIL no ClickHouseAsyncMetrics_NumberOfDetachedParts on :${mport:-?}${mpath:-?} after 30 s (heavy metrics off?) - $series series"; exit 1; }
+[ "$series" -le 6000 ] || { echo "FAIL $series series on ClickHouse's metrics - more than the few thousand expected"; exit 1; }
+[ "$async" = 1 ] || { echo "FAIL fluent-bit's insert was not asynchronous (async_insert=1 in its URI) - asynchronous_insert_log: '$async'"; exit 1; }
 [ "$nowait" = 0 ] || { echo "FAIL fluent-bit's insert is answered before its asynchronous flush (wait_for_async_insert = 0): '$nowait'"; exit 1; }
 set -- $syncs
 [ "$files" -ge 1 ] && [ "${1:-0}" -ge "$files" ] && [ "${2:-0}" -ge 1 ] \
   || { echo "FAIL fluent-bit's insert into logs.podlogs synced ${1:-no} files of its part's $files and ${2:-no} directories - it must sync every file and the directory ${insert_err:+(the insert: $insert_err)}"; exit 1; }
 [ "$limit_changed" = 0 ] || { echo "FAIL max_suspicious_broken_parts(_bytes) set in the config, even to the default - a one-off raise left in? (LogIngestStopped.md: force_restore_data instead) - $limit_changed set"; exit 1; }
 case "$new_settings$ten_settings" in *max_suspicious_broken_parts*) echo "FAIL logs.podlogs carries its own max_suspicious_broken_parts - a one-off raise left in the schema: '$ten_settings'"; exit 1 ;; esac
-echo "PASS ClickHouse $running ($chart) started on the chart's config and its backup config (backup_store loaded, granted to backup alone); its $logs system logs each with a TTL (crash_log aside); the logs schema applied on a new server and on the table as on ten, fluent-bit's insert synced $1 files of its part's $files and $2 directories; the broken-parts limit the default"
+echo "PASS ClickHouse $running ($chart) started on the chart's config and its backup config (backup_store loaded, granted to backup alone); its $logs system logs each with a TTL (crash_log aside); the logs schema applied on a new server and on the table as on ten, fluent-bit's insert asynchronous and synced $1 files of its part's $files and $2 directories; the broken-parts limit the default; $series metric series, the detached parts' count among them"

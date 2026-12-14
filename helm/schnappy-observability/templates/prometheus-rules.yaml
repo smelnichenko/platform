@@ -83,6 +83,64 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/LogIngestRejected"
             summary: "ClickHouse refused fluent-bit's inserts with a 4xx: those logs are lost"
+        {{- $fbpods := printf "namespace=%q, pod=~%q, name=\"clickhouse\"" $ns (printf "%s-fluentbit-.*" $fn) }}
+        # fluent-bit's buffer for ClickHouse (bufferLimit, the output's storage.total_limit_size) past half full for 10m:
+        # more comes in than lands. Full, it evicts the oldest chunks - every pod's logs of that time lost; 2026-12-03 the
+        # 512M filled in ~80 min while ClickHouse refused, unseen (no metric was scraped). From fluent-bit's own metrics
+        # (5.2.1: fluentbit_output_chunk_available_capacity_percent, by the output's Alias), through its sidecar.
+        - alert: LogIngestBufferFilling
+          expr: >-
+            min by (namespace, pod) (fluentbit_output_chunk_available_capacity_percent{ {{- $fbpods }}}) < 50
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LogIngestBufferFilling"
+            summary: "fluent-bit {{ "{{" }} $labels.pod {{ "}}" }}: only {{ "{{" }} $value | printf \"%.0f\" {{ "}}" }}% of its buffer for ClickHouse is free"
+            description: >-
+              Past half full, the oldest chunks are evicted when it fills - those logs are lost. After ClickHouse is
+              back, chunks that failed wait out their retry backoff (scheduler.cap, 2000 s): the share falls over ~35
+              minutes, not at once.
+        # the metric the alert above reads gone for 30m while fluent-bit runs: its HTTP server, the pod's prometheus.io
+        # annotations or the sidecar's merge broke, and a filling buffer would go unseen. A pod down is FluentbitDown's.
+        - alert: LogIngestBufferUnwatched
+          expr: >-
+            count(kube_pod_status_ready{namespace="{{ $ns }}", condition="true", pod=~"{{ $fn }}-fluentbit-.*"} == 1)
+            unless count(fluentbit_output_chunk_available_capacity_percent{ {{- $fbpods }}})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/LogIngestBufferUnwatched"
+            summary: "fluent-bit runs but its buffer metric is not scraped - a filling buffer would go unseen"
+        {{- end }}
+        {{- if eq (.Values.clickhouse.enabled | toString) "true" }}
+        {{- $chpod := printf "namespace=%q, pod=~%q" $ns (printf "%s-[0-9]+" (include "schnappy.clickhouse.serviceName" .)) }}
+        # ClickHouse moved parts aside to detached/ within the hour: broken parts found at a start (a hard reset of ten:
+        # 2026-12-03 left 184, the table refused; 327 of the 359 detached by 12-05 were insert parts, before inserts were
+        # fsynced) or a part it could not read. The data in them is out of every query. Read per pod, across a
+        # restart (a new pod IP is a new series; the max per pod joins them) - a reset's detachments land at the start.
+        # The count only rises: a clean-up of detached/ lowers it and fires nothing.
+        - alert: ClickHouseDetachedParts
+          expr: >-
+            delta((max by (namespace, pod) (ClickHouseAsyncMetrics_NumberOfDetachedParts{ {{- $chpod }}}))[1h:1m]) > 0
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/ClickHouseDetachedParts"
+            summary: "ClickHouse {{ "{{" }} $labels.pod {{ "}}" }}: {{ "{{" }} $value | printf \"%.0f\" {{ "}}" }} more detached parts within the hour"
+        # the metric the alert above reads gone for 30m while ClickHouse runs: its <prometheus> block, the pod's
+        # prometheus.io annotations or the sidecar's merge broke
+        - alert: ClickHouseMetricsMissing
+          expr: >-
+            count(kube_pod_status_ready{ {{- $chpod }}, condition="true"} == 1)
+            unless count(ClickHouseAsyncMetrics_NumberOfDetachedParts{ {{- $chpod }}})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/ClickHouseMetricsMissing"
+            summary: "ClickHouse runs but its metrics are not scraped - detached parts would go unseen"
         {{- end }}
 
     - name: infra-certificates

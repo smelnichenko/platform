@@ -9,10 +9,22 @@ spec:
   selector:
     matchLabels:
       {{- include "schnappy.fluentbit.selectorLabels" . | nindent 6 }}
+  # a roll stops the old pod before the new one starts on its node, never both at once: with stateHostPath the two
+  # would share one buffer and one positions DB (tail.db) - each sending the other's chunks, both moving the positions.
+  # The API's default today; written out so that a default changed, or a surge added for speed, fails the render checks
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   template:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/fluentbit-configmap.yaml") . | sha256sum }}
+        # its own metrics (the buffer's), merged by Istio's sidecar into 15020 - the istio-pods PodMonitor scrapes that
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.fluentbit.metricsPort | quote }}
+        prometheus.io/path: /api/v2/metrics/prometheus
       labels:
         {{- include "schnappy.fluentbit.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/part-of: schnappy

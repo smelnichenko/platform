@@ -110,6 +110,33 @@ steps:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101 }  # clickhouse's own user
 
+  # fluent-bit's config as production renders it, run by the chart's fluent-bit over container log files named as the
+  # kubelet names them, against a stub of ClickHouse: Exclude_Path leaves out ClickHouse's and fluent-bit's own pods'
+  # files and nothing else (2026-12-03 their flood evicted every pod's logs), one insert carries several files' lines,
+  # inserts asynchronous and waited, and the buffer's metrics served under the name the alerts read (the script says
+  # more). The -debug build: the plain image has no shell. ~12 s
+  - name: fluentbit-config-render
+    image: alpine/helm:latest
+    commands:
+      - sh .woodpecker/fluentbit-config-render.sh
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+    environment:
+      HOME: /tmp  # no user of its own in the image: a home it can write
+  - name: fluentbit-config-run
+    image: cr.fluentbit.io/fluent/fluent-bit:5.2.1-debug
+    depends_on: [fluentbit-config-render]
+    environment:
+      CI_STEP_IMAGE_CHECK: cr.fluentbit.io/fluent/fluent-bit:5.2.1-debug
+      HOME: /tmp
+    commands:
+      - sh .woodpecker/fluentbit-config-run.sh
+    backend_options:
+      kubernetes:
+        # no root (the image's own is): the script rebases the config's paths under a directory of its own
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+
   # the reports server's nginx: its config as the chart renders it (a store's name to resolve), then taken (nginx -t) and
   # served against a fake object store in the chart's own nginx image - a directory's URL its index.html by its exact path
   # (the wave-patches review, 2026-11-28: ${uri} doubled the slash)
