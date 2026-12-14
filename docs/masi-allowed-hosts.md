@@ -121,4 +121,7 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `geo2.dgterritorio.gov.pt` | `places:pt` - DGT's CAOP files and GeoServer (a new freguesia's point) (CC BY 4.0) |
 | `www.scb.se` | `places:se` - SCB's municipality list and code key (CC0) |
 | `geodata.scb.se` | `places:se` - SCB's geodata WFS: the tatorter of each edition (CC0) |
+| `vardefulla-datamangder.bolagsverket.se` | `register:se` - SCB's bulk file of every organisation (`scb/scb_bulkfil.zip`, CC0), served by Bolagsverket's valuable-datasets site |
+| `opendata.cro.ie` | `register:ie` - the Companies Registration Office's open data portal (CC BY 4.0): the company records file (`companies.csv.zip`) |
+| `nl-ams-1.linodeobjects.com` | `register:ie` - the object store the CRO's download link redirects to (a signed URL to its own bucket); a shared store, reached only through the CRO's redirect |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
