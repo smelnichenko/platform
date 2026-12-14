@@ -10,6 +10,8 @@ The Anthropic API refused masi's *account*, not a request: `reason` is `NO_CREDI
 
 Nothing is analysed, scored afresh or tuned. masi charges the refusal to nobody: packages stay `NEW` with their attempts, postings keep their analysis attempts, and both lanes pause for `masi.ai.account-pause` (1 h) before asking once more. Nothing is billed.
 
+The alert reads `masi_llm_account_refused{reason}`, 1 while masi keeps the refusal (`app_flag ai.account.refusal`, with its first and last time) and 0 otherwise. It stays firing until a call the API answers clears the row. When nothing calls for 6 hours, one pod asks the cheapest model for one token (purpose `ACCOUNT_CHECK`, about 0.00002 USD) to find out. The masi pages show the refusal as a banner.
+
 ## First steps
 
 `<ns>` is `schnappy-production` or `schnappy-test`; the deployment is `<ns>-masi`; the database is `masi` on the CNPG primary (`kubectl -n <ns> get cluster` names it).
@@ -37,4 +39,4 @@ The ledger's `error` names the reason in masi's own words; the API's text is nev
 
 ## Verification
 
-No new increments of `masi_llm_account_refusals_total`; the next `llm_call` rows are `OK`; a `NEW` package becomes `PREPARED`.
+`masi_llm_account_refused` is 0 for every reason and the row `ai.account.refusal` is gone; the next `llm_call` rows are `OK`; a `NEW` package becomes `PREPARED`.
