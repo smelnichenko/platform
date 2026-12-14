@@ -475,7 +475,7 @@ masi=$(helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set va
   --set admin.enabled=true --set alerts.enabled=true --set smokeTest.enabled=true \
   --set masiService.enabled=true --set masiService.browser.enabled=true \
   --set masiService.browser.existingSecret=t-masi-browser \
-  --set masiService.ai.enabled=true --set masiService.ai.existingSecret=t-ai-masi)
+  --set masiService.ai.existingSecret=t-ai-masi)
 # one document by kind + name (resets at every `---`, so a same-named Service never leaks in)
 doc() { echo "$masi" | awk -v k="$1" -v n="$2" '/^---/ { on = 0; k1 = 0 } $0 == "kind: " k { k1 = 1 } k1 && $0 == "  name: " n { on = 1; k1 = 0 } on'; }
 # a top-level section of a doc (e.g. "  ingress:" up to the next 2-space key)
@@ -510,10 +510,12 @@ echo "$dep" | grep -q 'replicas: 1$' || fail "masi must run a single replica (in
 echo "$dep" | grep -q 'maxSurge: 0$' || fail "masi roll must not surge on the single node"
 echo "$dep" | grep -q 'name: forgejo-registry$' || fail "masi lost its pull secret"
 echo "$dep" | grep -q 'containerPort: 8080$' && [ "$(echo "$dep" | grep -c '^              port: 8080$')" = 3 ] || fail "masi probes/port are not all on 8080"
-# the AI env block is gated on BOTH ai.enabled and the secret name
+# no AI on/off in the deployment (operator 2026-12-14: AI on/off is masi's web UI setting): AI_ENABLED is never rendered,
+# with a key or without; the key and the AI env come with the secret's name alone
+echo "$dep" | grep -q 'name: AI_ENABLED$' && fail "masi renders AI_ENABLED: AI on/off is masi's own setting, never the deployment's"
 noai=$(helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set masiService.enabled=true \
-  --set masiService.ai.enabled=false --set masiService.ai.existingSecret=t-ai-masi --show-only templates/masi-deployment.yaml)
-[ "$(envv "$noai" AI_ENABLED)" = '"false"' ] && ! echo "$noai" | grep -q ANTHROPIC_API_KEY || fail "AI env rendered with ai.enabled=false"
+  --show-only templates/masi-deployment.yaml)
+! echo "$noai" | grep -q 'ANTHROPIC_API_KEY\|name: AI_ENABLED$' || fail "AI env rendered without a key's secret"
 
 es=$(doc ExternalSecret t-ai-masi)
 echo "$es" | grep -q 'key: secret/data/schnappy/ai-masi$' && echo "$es" | grep -q 'property: api_key$' || fail "ai-masi ExternalSecret does not read <prefix>/ai-masi api_key"

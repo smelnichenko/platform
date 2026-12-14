@@ -110,10 +110,9 @@ spec:
                   key: DB_PASSWORD
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: "{{ include "schnappy.kafka.serviceName" . }}:9092"
-            {{- if and (eq (.Values.masiService.ai.enabled | toString) "true") .Values.masiService.ai.existingSecret }}
-            # masi's OWN Anthropic key (Vault <prefix>/ai-masi), never the shared `ai` key.
-            - name: AI_ENABLED
-              value: "true"
+            {{- if .Values.masiService.ai.existingSecret }}
+            # masi's OWN Anthropic key (Vault <prefix>/ai-masi), never the shared `ai` key. AI on or off is a setting in
+            # masi's web UI (app_flag ai.enabled, off by default), not a deployment value: a deployment never switches it.
             - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -135,9 +134,6 @@ spec:
               value: {{ .Values.masiService.ai.monthlyBudgetUsd | quote }}
             - name: MASI_AI_IN_FLIGHT
               value: {{ .Values.masiService.ai.inFlight | quote }}
-            {{- else }}
-            - name: AI_ENABLED
-              value: "false"
             {{- end }}
             - name: MASI_TUNING_AUTO
               value: {{ .Values.masiService.tuning.auto | toString | quote }}

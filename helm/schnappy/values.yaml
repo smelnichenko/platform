@@ -205,7 +205,7 @@ masiService:
   # approval, and the console usage report must split per service. existingSecret names the
   # Secret the ExternalSecret creates (key ANTHROPIC_API_KEY); empty = no AI env at all.
   ai:
-    enabled: false
+    # no enabled value: AI on/off is masi's web UI setting (operator 2026-12-14, off by default); a key here = masi may call
     existingSecret: ""
     workspaceId: ""
     tuningModel: "claude-opus-5"
@@ -277,11 +277,11 @@ masiService:
   analysis:
     # Read open jobs with the cheap model BEFORE a package is asked for, so every job gets a match score against the
     # active CV master (the score itself is free and always computed). Costs a fraction of a cent per job, capped by the
-    # daily/monthly budgets and the SCORE purpose share; needs ai.enabled. perTick jobs every five minutes.
+    # daily/monthly budgets and the SCORE purpose share; needs AI on in the web UI. perTick jobs every five minutes.
     auto: false
     perTick: 10
     # Then match analysed jobs against the active masters by AI: the verified verdict per requirement replaces the free
-    # word score. Under the MATCH purpose share (0.25 of the day); needs ai.enabled. matchPerTick postings a tick.
+    # word score. Under the MATCH purpose share (0.25 of the day); needs AI on. matchPerTick postings a tick.
     matchAuto: false
     matchPerTick: 10
   census:
