@@ -24,7 +24,7 @@ kubectl -n <ns> exec deploy/<ns>-masi -c masi -- wget -qO- localhost:8080/api/ma
 | Symptom | Cause |
 |---|---|
 | Gauge present in the pod, absent in Prometheus | scrape path or relabeling; check the ServiceMonitor target |
-| Gauge absent in the pod | `AI_ENABLED=false` (no gateway bean) — then the alert is noise: check `masiService.ai.enabled` |
+| Gauge absent in the pod | no Anthropic key in the pod (`masiService.ai.existingSecret` empty, or its Secret not synced) |
 | Gauge is NaN | the ledger query fails: database unreachable, see MasiLedgerFailures |
 
 ## Fix
