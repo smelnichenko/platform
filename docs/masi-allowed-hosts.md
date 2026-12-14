@@ -112,4 +112,13 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `eservices.dls.moi.gov.cy` | `places:cy` - the Department of Lands and Surveys' administrative units, ArcGIS MapServer (CC BY 4.0) |
 | `data.gov.cy` | `places:cy` - data.gov.cy's postcodes per community and their LAU mapping (CC BY 4.0) |
 | `www.nsi.bg` | `places:bg` - NSI's EKATTE register and its history of names (NSI licence 2.0, NSI credited) |
+| `www.destatis.de` | `places:de` - Destatis' municipality directory (GV-ISys) and its yearly change workbooks |
+| `daten.gdz.bkg.bund.de` | `places:de` - BKG's GN250 geographic names (dl-de/by-2-0): the parts of municipalities |
+| `sgx.geodatenzentrum.de` | `places:de` - BKG's download service that serves GN250's file (dl-de/by-2-0) |
+| `www.statistics.gr` | `places:gr` - ELSTAT's settlement register and its 2021 settlement points |
+| `www.arcgis.com` | `places:ie` - ArcGIS Online's portal: the CSO and Tailte Eireann layers' items (CC BY 4.0) |
+| `www.dgterritorio.gov.pt` | `places:pt` - DGT's CAOP page, naming the newest edition (CC BY 4.0) |
+| `geo2.dgterritorio.gov.pt` | `places:pt` - DGT's CAOP files and GeoServer (a new freguesia's point) (CC BY 4.0) |
+| `www.scb.se` | `places:se` - SCB's municipality list and code key (CC0) |
+| `geodata.scb.se` | `places:se` - SCB's geodata WFS: the tatorter of each edition (CC0) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |
