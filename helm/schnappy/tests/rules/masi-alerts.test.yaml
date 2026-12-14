@@ -103,13 +103,20 @@ tests:
               runbook_url: https://runbooks.pmon.dev/MasiDigestGivenUp
               summary: "masi gave up on mailing a weekly digest: the report is on the site, the reader was not told"
 
+  # the refusal gauge: both pods say 1 for the kept reason (one alert, not two), 0 for the others; held past any window
+  # while the account stays refused, gone once an answered call clears the row
   - interval: 1m
     input_series:
-      - series: 'masi_llm_account_refusals_total{job="schnappy-masi", namespace="schnappy-production", reason="NO_CREDIT"}'
-        values: '0 0 1 1 1 1'
-      - series: 'masi_llm_account_refusals_total{job="schnappy-masi", namespace="schnappy-production", reason="KEY_REFUSED"}'
-        values: '0x5'          # a counter that exists and never moved is not a refusal
+      - series: 'masi_llm_account_refused{job="schnappy-masi", namespace="schnappy-production", pod="masi-a", reason="NO_CREDIT"}'
+        values: '0 0 1x200 0x10'
+      - series: 'masi_llm_account_refused{job="schnappy-masi", namespace="schnappy-production", pod="masi-b", reason="NO_CREDIT"}'
+        values: '0 0 1x200 0x10'
+      - series: 'masi_llm_account_refused{job="schnappy-masi", namespace="schnappy-production", pod="masi-a", reason="KEY_REFUSED"}'
+        values: '0x212'        # a reason not kept is 0: no alert
     alert_rule_test:
+      - eval_time: 1m
+        alertname: MasiLlmAccountRefused
+        exp_alerts: []
       - eval_time: 5m
         alertname: MasiLlmAccountRefused
         exp_alerts:
@@ -117,6 +124,16 @@ tests:
             exp_annotations:
               runbook_url: https://runbooks.pmon.dev/MasiLlmAccountRefused
               summary: "the Anthropic API refuses masi's account (NO_CREDIT): nothing is analysed or tuned"
+      - eval_time: 180m        # three hours on: still firing (an increase over 2 h had cleared by now)
+        alertname: MasiLlmAccountRefused
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: schnappy-production, job: schnappy-masi, reason: NO_CREDIT }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiLlmAccountRefused
+              summary: "the Anthropic API refuses masi's account (NO_CREDIT): nothing is analysed or tuned"
+      - eval_time: 210m        # an answered call cleared the row
+        alertname: MasiLlmAccountRefused
+        exp_alerts: []
 
   - interval: 1m
     input_series:
