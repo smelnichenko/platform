@@ -779,7 +779,8 @@ PY_SONARQUBE_DB
 # Grafana's, Mimir's and SonarQube's were in no chart until 2026-12-14 (made by hand on 2026-04-10; the copy re-made
 # them by hand, and a DR rebuild started those pods under accounts nothing made). Those four bare, as production's are
 # (no labels, annotations or pull secrets: Argo adopts them unchanged), and the mesh's <release>-<name> for them - used
-# by no pod - not rendered
+# by no pod - not rendered; nor its <release>-clickhouse (ClickHouse runs as this chart's) and <release>-reports (the
+# reports server runs as the namespace's default)
 python3 - $sel-obs.yaml $sel-sq.yaml $sel-mesh.yaml <<'PY_OWN_SAS' \
   || fail "a pod's ServiceAccount not its own chart's, or not as above (said above)"
 import sys, yaml
@@ -806,7 +807,7 @@ for docs in (obs, sq):
 deployments = {d["metadata"]["name"] for d in obs + sq if d.get("kind") == "Deployment"}
 seen = [n for n in OWN if "t-schnappy-" + n in deployments]
 need(seen == list(OWN), "the renders hold only %s of %s - a render flag dropped" % (seen, OWN))
-own = {"t-schnappy-" + n for n in OWN}
+own = {"t-schnappy-" + n for n in OWN + ("clickhouse", "reports")}
 twins = [d["metadata"]["name"] for d in mesh if d.get("kind") == "ServiceAccount" and d["metadata"]["name"] in own]
 need(not twins, "the mesh still makes %s - used by no pod" % twins)
 PY_OWN_SAS
