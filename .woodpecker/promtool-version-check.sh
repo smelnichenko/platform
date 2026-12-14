@@ -2,9 +2,10 @@
 # promtool's version (the rules-unit-tests step's image) is production's Prometheus: the rules are checked and their tests
 # run by the PromQL production evaluates. Production's Prometheus is kube-prometheus-stack's own default (infra's
 # prometheus/values.yaml sets no image) at the chart version infra's argocd/apps/prometheus.yaml pins - restated in this
-# pipeline as KUBE_PROMETHEUS_STACK_VERSION (infra is not readable from here). The tag followed production by hand and
-# Renovate cannot tie the two (a chart's default): read here, that chart's values from its registry, and the two apart
-# fail. Run from the repo root; helm (alpine/helm, the step's image) and network to ghcr.io.
+# pipeline as KUBE_PROMETHEUS_STACK_VERSION (infra is not readable from here; Renovate moves it with infra's chart, its
+# annotation read by ops' preset - and this check then fails the branch until promtool moves too). The tag followed
+# production by hand, and Renovate cannot tie the two (a chart's default): read here, that chart's values from its
+# registry, and the two apart fail. Run from the repo root; helm (alpine/helm, the step's image) and network to ghcr.io.
 set -eu
 ci=.woodpecker/ci.yaml
 fail() { echo "promtool version check: FAIL: $*" >&2; exit 1; }
