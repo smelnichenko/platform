@@ -105,4 +105,11 @@ hosts this list mostly does not name - in test such a row is refused and counted
 | `www.dst.dk` | `places:dk` - Statistics Denmark's classifications and workbook (free, "Kilde: Danmarks Statistik") |
 | `api.statbank.dk` | `places:dk` - Statistics Denmark's StatBank tables: parishes, urban areas, postcodes by municipality |
 | `assets.vlaanderen.be` | `places:be` - Flanders' 2025 municipality merger tables (no licence stated) |
+| `geoportal.dgu.hr` | `places:hr` - DGU's INSPIRE administrative units and addresses, ATOM zips read by HTTP range (Otvorena dozvola): every county, JLS and settlement, the settlements' postcodes |
+| `www.ksh.hu` | `places:hu` - KSH's gazetteer workbook (CC BY 4.0): every settlement, its járás, county and postcodes |
+| `ipi.eprostor.gov.si` | `places:si` - GURS's spatial units, house numbers and their history since 1995, WFS (CC BY 4.0) |
+| `ec.europa.eu` | `places:cy` - Eurostat's LAU list (the newest year's workbook): Cyprus's 2024 reform codes |
+| `eservices.dls.moi.gov.cy` | `places:cy` - the Department of Lands and Surveys' administrative units, ArcGIS MapServer (CC BY 4.0) |
+| `data.gov.cy` | `places:cy` - data.gov.cy's postcodes per community and their LAU mapping (CC BY 4.0) |
+| `www.nsi.bg` | `places:bg` - NSI's EKATTE register and its history of names (NSI licence 2.0, NSI credited) |
 | `www.registrucentras.lt` | `places:lt` - Registrų centras' address register (CC BY 4.0): counties, municipalities, elderships, settlements, every address's postal code (57 MB), the abolished settlements (`/aduomenys/?byla=<file>`) |

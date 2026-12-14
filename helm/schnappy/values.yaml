@@ -464,6 +464,20 @@ masiService:
       - api.statbank.dk
       # Belgium's places (source places:be, monthly): Flanders' 2025 merger tables
       - assets.vlaanderen.be
+      # Croatia's places (source places:hr, monthly): DGU's INSPIRE administrative units and addresses (ATOM zips, read
+      # by HTTP range)
+      - geoportal.dgu.hr
+      # Hungary's places (source places:hu, monthly): KSH's gazetteer workbook (helységnévtár)
+      - www.ksh.hu
+      # Slovenia's places (source places:si, monthly): GURS's spatial units, house numbers and their history (WFS)
+      - ipi.eprostor.gov.si
+      # Cyprus's places (source places:cy, monthly): Eurostat's LAU list, the Department of Lands and Surveys' units
+      # (ArcGIS MapServer), data.gov.cy's postcodes
+      - ec.europa.eu
+      - eservices.dls.moi.gov.cy
+      - data.gov.cy
+      # Bulgaria's places (source places:bg, monthly): NSI's EKATTE register and its history of names
+      - www.nsi.bg
   # Chromium for BROWSER collectors: its own pod, connected over CDP. The masi image never
   # contains a browser. Pinned by its release tag AND digest in one field (tag@digest - the form Renovate's helm-values
   # manager moves both of; a digest key alone it cannot update, 2026-11-21); the CD sed anchor (`# masi$`) never
