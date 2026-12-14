@@ -775,6 +775,41 @@ need(([{"podSelector": sel}], [5432]) in ingress, "SonarQube not let into its da
 need(([{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "cnpg-system"}}}], [5432, 8000]) in ingress,
      "CNPG's operator not let in on 5432 and 8000: %s" % ingress)
 PY_SONARQUBE_DB
+# Every pod of the observability and SonarQube charts runs as a ServiceAccount its own chart renders: Alertmanager's,
+# Grafana's, Mimir's and SonarQube's were in no chart until 2026-12-14 (made by hand on 2026-04-10; the copy re-made
+# them by hand, and a DR rebuild started those pods under accounts nothing made). Those four bare, as production's are
+# (no labels, annotations or pull secrets: Argo adopts them unchanged), and the mesh's <release>-<name> for them - used
+# by no pod - not rendered
+python3 - $sel-obs.yaml $sel-sq.yaml $sel-mesh.yaml <<'PY_OWN_SAS' \
+  || fail "a pod's ServiceAccount not its own chart's, or not as above (said above)"
+import sys, yaml
+def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
+    if not ok:
+        sys.exit(why)
+obs, sq, mesh = ([d for d in yaml.safe_load_all(open(p)) if isinstance(d, dict)] for p in sys.argv[1:4])
+OWN = ("alertmanager", "grafana", "mimir", "sonarqube")
+def pod_spec(d):
+    t = d["spec"]["jobTemplate"]["spec"]["template"] if d["kind"] == "CronJob" else d["spec"]["template"]
+    return t["spec"]
+for docs in (obs, sq):
+    sas = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "ServiceAccount"}
+    runs = {d["metadata"]["name"]: pod_spec(d).get("serviceAccountName") for d in docs
+            if d.get("kind") in ("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob")}
+    for w, sa in runs.items():
+        need(sa is None or sa in sas, "%s runs as %s, which its chart does not render" % (w, sa))
+    for n in OWN:
+        name = "t-schnappy-" + n
+        if name in runs:
+            need(runs[name] == name, "%s runs as %s, not %s" % (name, runs[name], name))
+            need(sas[name] == {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": name}},
+                 "%s's ServiceAccount is not bare as production's: %s" % (name, sas[name]))
+deployments = {d["metadata"]["name"] for d in obs + sq if d.get("kind") == "Deployment"}
+seen = [n for n in OWN if "t-schnappy-" + n in deployments]
+need(seen == list(OWN), "the renders hold only %s of %s - a render flag dropped" % (seen, OWN))
+own = {"t-schnappy-" + n for n in OWN}
+twins = [d["metadata"]["name"] for d in mesh if d.get("kind") == "ServiceAccount" and d["metadata"]["name"] in own]
+need(not twins, "the mesh still makes %s - used by no pod" % twins)
+PY_OWN_SAS
 # Every backup.velero.io/backup-volumes annotation names volumes its pod has (velero-volumes.py: Velero's file-system
 # backup is opt-in, a name the pod lacks skipped without a word - Grafana's said data for its storage volume, the Kafka
 # broker's data-0 for its data volume, 2026-11-18). Exit 3 is an annotation found; any other failure the check's own
@@ -920,8 +955,17 @@ PY_HOOK_SIDECARS
   || fail "a template still calls quitquitquit (said above): a native sidecar stops with its Job"
 # and its scripts end no step in "|| true": the nightly load's uploads failed every run from 2026-09-24 (rclone missing
 # from the cached image) while the Job went Complete - Hyperfoil's exit status and the uploads' are the run's
-! grep -n '|| true' helm/schnappy/templates/hyperfoil-*-configmap.yaml \
+# (the scripts are the chart's files/hyperfoil-*-run.sh; the token's decode alone ends in it - base64 -d's exit 1 at the
+# payload's first base64url character is no step's failure: what it decoded is read, the email has its fallback)
+! grep -n '|| true' helm/schnappy/files/hyperfoil-*-run.sh helm/schnappy/templates/hyperfoil-*-configmap.yaml \
+  | grep -vF ':JSON=$(echo "$PAYLOAD" | base64 -d 2>/dev/null || true)' \
   || fail "a Hyperfoil script ignores a step's failure (said above)"
+# and each stops at its first failing command and its first unset variable, loaded from its file (no script inline)
+for n in load stress; do
+  [ "$(sed -n 2p "helm/schnappy/files/hyperfoil-$n-run.sh")" = "set -eu" ] || fail "hyperfoil-$n-run.sh does not set -eu first"
+  grep -q "Files.Get \"files/hyperfoil-$n-run.sh\"" "helm/schnappy/templates/hyperfoil-$n-configmap.yaml" \
+    || fail "the hyperfoil-$n ConfigMap's run.sh is not files/hyperfoil-$n-run.sh"
+done
 helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set hyperfoil.enabled=true > .ci-out/jobs-hf.yaml \
   || fail "schnappy with Hyperfoil did not render"
 helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --set clickhouse.password=x --set vault.secretsEnabled=true \
