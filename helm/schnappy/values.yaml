@@ -502,6 +502,9 @@ masiService:
       # download link redirects to (a signed URL; the fetcher checks every hop against this list)
       - opendata.cro.ie
       - nl-ams-1.linodeobjects.com
+      # Czechia's company register (source register:cz, monthly): the Czech Statistical Office's open data, the register of
+      # economic subjects (RES) file, asked gzipped
+      - opendata.csu.gov.cz
   # Chromium for BROWSER collectors: its own pod, connected over CDP. The masi image never
   # contains a browser. Pinned by its release tag AND digest in one field (tag@digest - the form Renovate's helm-values
   # manager moves both of; a digest key alone it cannot update, 2026-11-21); the CD sed anchor (`# masi$`) never
