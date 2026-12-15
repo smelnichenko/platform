@@ -485,6 +485,11 @@ envv() { echo "$1" | awk -v n="$2" '$0 == "            - name: " n { on = 1; nex
 # secret + key an env var reads from
 envref() { echo "$1" | awk -v n="$2" '$0 == "            - name: " n { on = 1; next } on && /^            - name: / { exit } on && /^                  name: / { s = $2 } on && /^                  key: / { print s " " $2; exit }'; }
 
+# MasiCostRate: unset, the threshold is the day budget (an hour spending a whole day = a cap failing); set, its own value
+cost_rule() { helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set prometheus.enabled=true --set alerts.enabled=true \
+  --set masiService.enabled=true "$@" --show-only templates/prometheus-rules.yaml | grep -A1 'alert: MasiCostRate' | grep 'expr:'; }
+cost_rule --set masiService.ai.dailyBudgetUsd=4.00 | grep -q '\* 3600 > 4.00$' || fail "MasiCostRate does not default to the day budget"
+cost_rule --set masiService.ai.dailyBudgetUsd=4.00 --set masiService.alerts.costRateUsdPerHour=2.5 | grep -q '\* 3600 > 2.5$' || fail "MasiCostRate ignores an explicit costRateUsdPerHour"
 dep=$(doc Deployment t-schnappy-masi)
 [ -n "$dep" ] || fail "masi Deployment not rendered"
 [ "$(echo "$dep" | grep -c '^              path: /api/masi/actuator/health/')" = 3 ] || fail "masi startup/liveness/readiness probes do not all use the /api/masi context path"

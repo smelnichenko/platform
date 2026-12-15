@@ -252,7 +252,7 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/MasiBudgetGaugeAbsent"
             summary: "masi is up but reports no budget ratio: the budget alerts are blind"
         - alert: MasiCostRate
-          expr: sum(rate(masi_llm_cost_usd_total{job="schnappy-masi", namespace="{{ $ns }}"}[1h])) * 3600 > {{ .Values.masiService.alerts.costRateUsdPerHour }}
+          expr: sum(rate(masi_llm_cost_usd_total{job="schnappy-masi", namespace="{{ $ns }}"}[1h])) * 3600 > {{ .Values.masiService.alerts.costRateUsdPerHour | default .Values.masiService.ai.dailyBudgetUsd }}
           for: 10m
           labels:
             severity: critical

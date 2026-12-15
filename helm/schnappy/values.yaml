@@ -260,8 +260,11 @@ masiService:
     telegramBotToken: ""
     telegramChatId: ""
     discordWebhook: ""
-    # MasiCostRate fires above this hourly LLM spend (USD/h); the budgets are the daily/monthly caps.
-    costRateUsdPerHour: 1
+    # MasiCostRate fires above this hourly LLM spend (USD/h). Unset: the deployment's day budget (ai.dailyBudgetUsd) - a
+    # whole day's money in one hour, which only a cap or the ledger failing allows. After each day's pause every purpose's
+    # share opens at once on the backlog, and up to 0.85 of the day can leave within the hour by design: a fixed 1 USD/h
+    # paged every night once December's day went to 4.00 (12-14 19:30 and 12-15 02:30, both that burst, the cap holding).
+    costRateUsdPerHour: ""
   apply:
     # Send an application on the operator's click (plan 103): a REVIEWED package, previewed, one mail to the contact the
     # job's own posting names - never on a schedule, never in bulk. Needs mail.enabled above (its server, secret and
