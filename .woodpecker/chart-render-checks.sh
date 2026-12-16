@@ -445,6 +445,72 @@ others = [get(kv, "Name") for kv in outs if kv not in http and takes(kv, RETAG)]
 if others: errs.append("other outputs take %s: %s" % (RETAG, others))
 sys.exit("; ".join(errs) if errs else 0)' || fail "Fluent Bit's one-insert-per-flush chain is not as it must be"
 
+# --- schnappy-observability: what the log alerts read stays readable --------------------------------------------------
+# LogIngestStopped, PartlyRefused and Rejected read Istio's request metrics on fluent-bit's sidecar (reporter source)
+# towards ClickHouse's Service; LogIngestBufferFilling and ClickHouseDetachedParts read fluent-bit's and ClickHouse's
+# own metrics, which the same sidecars merge into 15020 from the pods' prometheus.io annotations (the istio-pods
+# PodMonitor). So: fluent-bit's pod in the mesh - the namespace's istio.io/rev label injects it; nothing in its pod may
+# opt out, and a host-network pod gets no sidecar - and ClickHouse's port 8123 named http, the port fluent-bit sends to
+# (Istio takes the protocol from the name: renamed or unnamed it counts TCP bytes, istio_requests_total is gone and
+# LogIngestStopped fires on a healthy ingest while the 4xx alert never can); each annotation the port and path the
+# process serves; fluent-bit's output under the name the buffer alerts select; ClickHouse's heavy metrics on (the
+# detached parts' count is one, absent without them). And the DaemonSet's roll never runs two fluent-bits on one node:
+# with stateHostPath both would share one buffer and one positions DB
+obsall() { helm template t helm/schnappy-observability/ --namespace schnappy-infra --set fluentbit.enabled=true \
+  --set clickhouse.enabled=true --set clickhouse.password=x --set prometheus.enabled=true --set alertmanager.enabled=true "$@"; }
+obsall --show-only templates/fluentbit-daemonset.yaml --show-only templates/fluentbit-configmap.yaml \
+  --show-only templates/clickhouse-service.yaml --show-only templates/clickhouse-statefulset.yaml \
+  --show-only templates/clickhouse-configmap.yaml --show-only templates/prometheus-rules.yaml > .ci-out/log-metrics.yaml \
+  || fail "the log stack did not render"
+python3 - .ci-out/log-metrics.yaml <<'PY_LOG_METRICS' || fail "the log alerts' metrics are not wired as they must be (above)"
+import re, sys, yaml
+all_docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+docs = {d["kind"]: d for d in all_docs}
+ds, svc, sts, rules = docs["DaemonSet"], docs["Service"], docs["StatefulSet"], docs["PrometheusRule"]
+cms = [d for d in all_docs if d["kind"] == "ConfigMap"]
+fbconf = next(c["data"]["fluent-bit.conf"] for c in cms if "fluent-bit.conf" in c["data"])
+chconf = next(c["data"]["config.xml"] for c in cms if "config.xml" in c["data"])
+errs = []
+def conf(key):  # every value of a key in fluent-bit's config, comments aside
+    return [m.group(1).strip() for m in re.finditer(r"(?im)^[ \t]*%s[ \t]+(.+)$" % re.escape(key), fbconf)]
+pod = ds["spec"]["template"]
+opt = {**(pod["metadata"].get("labels") or {}), **(pod["metadata"].get("annotations") or {})}.get("sidecar.istio.io/inject")
+if opt not in (None, "true"):
+    errs.append("fluent-bit's pod opts out of the sidecar (sidecar.istio.io/inject: %s)" % opt)
+if pod["spec"].get("hostNetwork"):
+    errs.append("fluent-bit's pod on the host network: no sidecar is injected")
+ports = {p["port"]: p.get("name") for p in svc["spec"]["ports"]}
+fbport = int((conf("Port") or ["0"])[0])
+if ports.get(fbport) != "http":
+    errs.append("ClickHouse's Service port %s (fluent-bit's) named %r, not http: %s" % (fbport, ports.get(fbport), ports))
+us = ds["spec"].get("updateStrategy") or {}
+if us.get("type") != "RollingUpdate" or (us.get("rollingUpdate") or {}).get("maxSurge") not in (0, "0", "0%"):
+    errs.append("fluent-bit's DaemonSet may run two pods on a node in a roll (updateStrategy %s)" % us)
+ann = pod["metadata"].get("annotations") or {}
+if conf("HTTP_Server") != ["On"] or conf("storage.metrics") != ["On"]:
+    errs.append("fluent-bit's HTTP_Server %s, storage.metrics %s - both On" % (conf("HTTP_Server"), conf("storage.metrics")))
+want = {"prometheus.io/scrape": "true", "prometheus.io/port": (conf("HTTP_Port") or [None])[0],
+        "prometheus.io/path": "/api/v2/metrics/prometheus"}
+if {k: ann.get(k) for k in want} != want:
+    errs.append("fluent-bit's annotations %s, not %s" % ({k: ann.get(k) for k in want}, want))
+rtext = yaml.safe_dump(rules)
+sel = set(re.findall(r'fluentbit_output_chunk_available_capacity_percent\{[^}]*name="([^"]+)"', rtext))
+if not sel or sel != set(conf("Alias")):
+    errs.append("the buffer alerts select name=%s, the output's Alias is %s" % (sorted(sel), conf("Alias")))
+cann = sts["spec"]["template"]["metadata"].get("annotations") or {}
+prom = re.search(r"<prometheus>(.*?)</prometheus>", chconf, re.S)
+first = lambda pat: (re.search(pat, prom.group(1)) or [None, None])[1] if prom else None
+cwant = {"prometheus.io/scrape": "true", "prometheus.io/port": first(r"<port>(\d+)</port>"),
+         "prometheus.io/path": first(r"<endpoint>([^<]+)</endpoint>")}
+if not prom or {k: cann.get(k) for k in cwant} != cwant:
+    errs.append("ClickHouse's annotations %s, its <prometheus> serves %s" % ({k: cann.get(k) for k in cwant}, cwant))
+if "<asynchronous_metrics_enable_heavy_metrics>1</asynchronous_metrics_enable_heavy_metrics>" not in chconf:
+    errs.append("ClickHouse's heavy asynchronous metrics off: NumberOfDetachedParts is not served")
+for e in errs:
+    print("  " + e, file=sys.stderr)
+sys.exit(1 if errs else 0)
+PY_LOG_METRICS
+
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -
 # Tempo 3 does not replay 2's WAL, and what arrived after the explicit flush before that merge was lost. Read by
@@ -782,6 +848,42 @@ need(([{"podSelector": sel}], [5432]) in ingress, "SonarQube not let into its da
 need(([{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "cnpg-system"}}}], [5432, 8000]) in ingress,
      "CNPG's operator not let in on 5432 and 8000: %s" % ingress)
 PY_SONARQUBE_DB
+# Every pod of the observability and SonarQube charts runs as a ServiceAccount its own chart renders: Alertmanager's,
+# Grafana's, Mimir's and SonarQube's were in no chart until 2026-12-14 (made by hand on 2026-04-10; the copy re-made
+# them by hand, and a DR rebuild started those pods under accounts nothing made). Those four bare, as production's are
+# (no labels, annotations or pull secrets: Argo adopts them unchanged), and the mesh's <release>-<name> for them - used
+# by no pod - not rendered; nor its <release>-clickhouse (ClickHouse runs as this chart's) and <release>-reports (the
+# reports server runs as the namespace's default)
+python3 - $sel-obs.yaml $sel-sq.yaml $sel-mesh.yaml <<'PY_OWN_SAS' \
+  || fail "a pod's ServiceAccount not its own chart's, or not as above (said above)"
+import sys, yaml
+def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
+    if not ok:
+        sys.exit(why)
+obs, sq, mesh = ([d for d in yaml.safe_load_all(open(p)) if isinstance(d, dict)] for p in sys.argv[1:4])
+OWN = ("alertmanager", "grafana", "mimir", "sonarqube")
+def pod_spec(d):
+    t = d["spec"]["jobTemplate"]["spec"]["template"] if d["kind"] == "CronJob" else d["spec"]["template"]
+    return t["spec"]
+for docs in (obs, sq):
+    sas = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "ServiceAccount"}
+    runs = {d["metadata"]["name"]: pod_spec(d).get("serviceAccountName") for d in docs
+            if d.get("kind") in ("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob")}
+    for w, sa in runs.items():
+        need(sa is None or sa in sas, "%s runs as %s, which its chart does not render" % (w, sa))
+    for n in OWN:
+        name = "t-schnappy-" + n
+        if name in runs:
+            need(runs[name] == name, "%s runs as %s, not %s" % (name, runs[name], name))
+            need(sas[name] == {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": name}},
+                 "%s's ServiceAccount is not bare as production's: %s" % (name, sas[name]))
+deployments = {d["metadata"]["name"] for d in obs + sq if d.get("kind") == "Deployment"}
+seen = [n for n in OWN if "t-schnappy-" + n in deployments]
+need(seen == list(OWN), "the renders hold only %s of %s - a render flag dropped" % (seen, OWN))
+own = {"t-schnappy-" + n for n in OWN + ("clickhouse", "reports")}
+twins = [d["metadata"]["name"] for d in mesh if d.get("kind") == "ServiceAccount" and d["metadata"]["name"] in own]
+need(not twins, "the mesh still makes %s - used by no pod" % twins)
+PY_OWN_SAS
 # Every backup.velero.io/backup-volumes annotation names volumes its pod has (velero-volumes.py: Velero's file-system
 # backup is opt-in, a name the pod lacks skipped without a word - Grafana's said data for its storage volume, the Kafka
 # broker's data-0 for its data volume, 2026-11-18). Exit 3 is an annotation found; any other failure the check's own
@@ -927,8 +1029,17 @@ PY_HOOK_SIDECARS
   || fail "a template still calls quitquitquit (said above): a native sidecar stops with its Job"
 # and its scripts end no step in "|| true": the nightly load's uploads failed every run from 2026-09-24 (rclone missing
 # from the cached image) while the Job went Complete - Hyperfoil's exit status and the uploads' are the run's
-! grep -n '|| true' helm/schnappy/templates/hyperfoil-*-configmap.yaml \
+# (the scripts are the chart's files/hyperfoil-*-run.sh; the token's decode alone ends in it - base64 -d's exit 1 at the
+# payload's first base64url character is no step's failure: what it decoded is read, the email has its fallback)
+! grep -n '|| true' helm/schnappy/files/hyperfoil-*-run.sh helm/schnappy/templates/hyperfoil-*-configmap.yaml \
+  | grep -vF ':JSON=$(echo "$PAYLOAD" | base64 -d 2>/dev/null || true)' \
   || fail "a Hyperfoil script ignores a step's failure (said above)"
+# and each stops at its first failing command and its first unset variable, loaded from its file (no script inline)
+for n in load stress; do
+  [ "$(sed -n 2p "helm/schnappy/files/hyperfoil-$n-run.sh")" = "set -eu" ] || fail "hyperfoil-$n-run.sh does not set -eu first"
+  grep -q "Files.Get \"files/hyperfoil-$n-run.sh\"" "helm/schnappy/templates/hyperfoil-$n-configmap.yaml" \
+    || fail "the hyperfoil-$n ConfigMap's run.sh is not files/hyperfoil-$n-run.sh"
+done
 helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set hyperfoil.enabled=true > .ci-out/jobs-hf.yaml \
   || fail "schnappy with Hyperfoil did not render"
 helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --set clickhouse.password=x --set vault.secretsEnabled=true \

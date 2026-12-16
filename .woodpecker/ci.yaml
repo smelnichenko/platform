@@ -110,6 +110,33 @@ steps:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101 }  # clickhouse's own user
 
+  # fluent-bit's config as production renders it, run by the chart's fluent-bit over container log files named as the
+  # kubelet names them, against a stub of ClickHouse: Exclude_Path leaves out ClickHouse's and fluent-bit's own pods'
+  # files and nothing else (2026-12-03 their flood evicted every pod's logs), one insert carries several files' lines,
+  # inserts asynchronous and waited, and the buffer's metrics served under the name the alerts read (the script says
+  # more). The -debug build: the plain image has no shell. ~12 s
+  - name: fluentbit-config-render
+    image: alpine/helm:latest
+    commands:
+      - sh .woodpecker/fluentbit-config-render.sh
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+    environment:
+      HOME: /tmp  # no user of its own in the image: a home it can write
+  - name: fluentbit-config-run
+    image: cr.fluentbit.io/fluent/fluent-bit:5.2.1-debug
+    depends_on: [fluentbit-config-render]
+    environment:
+      CI_STEP_IMAGE_CHECK: cr.fluentbit.io/fluent/fluent-bit:5.2.1-debug
+      HOME: /tmp
+    commands:
+      - sh .woodpecker/fluentbit-config-run.sh
+    backend_options:
+      kubernetes:
+        # no root (the image's own is): the script rebases the config's paths under a directory of its own
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+
   # the reports server's nginx: its config as the chart renders it (a store's name to resolve), then taken (nginx -t) and
   # served against a fake object store in the chart's own nginx image - a directory's URL its index.html by its exact path
   # (the wave-patches review, 2026-11-28: ${uri} doubled the slash)
@@ -162,7 +189,8 @@ steps:
   # Alert rules are code: promtool checks the syntax and runs the unit tests under
   # helm/schnappy/tests/rules/ against the rules rendered as production sees them, in the
   # Prometheus version the cluster runs (kube-prometheus-stack's, infra's argocd/apps/prometheus.yaml: v3.16.0-distroless
-  # live on 2026-12-03) - this image the same version's plain tag (the step needs sh); move it with the cluster's.
+  # live on 2026-12-03) - this image the same version's plain tag (the step needs sh); move it with the cluster's
+  # (promtool-version, below, fails the two apart).
   - name: render-rules
     image: alpine/helm:latest
     commands:
@@ -180,6 +208,22 @@ steps:
     backend_options:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534 }  # nobody, the image's own
+
+  # promtool's image above against production's Prometheus: kube-prometheus-stack's default at the chart version infra's
+  # argocd/apps/prometheus.yaml pins - restated here (this pipeline cannot read infra: move it with infra's). The check
+  # reads that chart's values from its registry and fails the day the chart's Prometheus and promtool part
+  - name: promtool-version
+    image: alpine/helm:latest
+    commands:
+      - sh .woodpecker/promtool-version-check.sh
+    backend_options:
+      kubernetes:
+        securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+    environment:
+      HOME: /tmp  # no user of its own in the image: a home it can write (helm's registry cache)
+      # Renovate moves it with infra's chart (ops' preset reads this annotation: the same datasource, name and repository)
+      # renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
+      KUBE_PROMETHEUS_STACK_VERSION: 94.5.0
 
   # Alertmanager's config in Alertmanager's own image (the one infra's values run: values.yaml's alertmanager.image -
   # move this tag with it): amtool takes it, each alert's route as production's, and the upgrade cycle's notices through

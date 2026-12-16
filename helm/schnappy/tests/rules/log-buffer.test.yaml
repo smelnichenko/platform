@@ -1,0 +1,190 @@
+# promtool unit tests for the log store's own metrics (schnappy-observability; rendered by .woodpecker/render-rules.sh,
+# release "t"): LogIngestBufferFilling - fluent-bit's buffer for ClickHouse under half free (its output's Alias,
+# name="clickhouse"), held 10m; exactly half, another output's name, or a dip shorter than the hold do not.
+# LogIngestBufferUnwatched - fluent-bit Ready with no such series for 30m. ClickHouseDetachedParts - the detached parts'
+# count risen within the hour, across a restart (a new instance is a new series) too; a steady count or a clean-up does
+# not, and it clears an hour after the rise. ClickHouseMetricsMissing - ClickHouse Ready with no count for 30m.
+rule_files:
+  - rendered-infra-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # the buffer free all along, or exactly half free: nothing
+  - interval: 1m
+    input_series:
+      - series: 'fluentbit_output_chunk_available_capacity_percent{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", name="clickhouse", instance="10.0.0.1:15020"}'
+        values: '100x20 50x40'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: LogIngestBufferFilling
+        exp_alerts: []
+
+  # 45 % free from 10m: pending, firing at 20m exactly (a 9m hold or <= 45 would fire at 19m, an 11m hold not at 20m)
+  - interval: 1m
+    input_series:
+      - series: 'fluentbit_output_chunk_available_capacity_percent{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", name="clickhouse", instance="10.0.0.1:15020"}'
+        values: '100x9 45x40'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: LogIngestBufferFilling
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: LogIngestBufferFilling
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: schnappy-infra
+              pod: t-schnappy-fluentbit-kqx4n
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/LogIngestBufferFilling"
+              summary: "fluent-bit t-schnappy-fluentbit-kqx4n: only 45% of its buffer for ClickHouse is free"
+              description: "Past half full, the oldest chunks are evicted when it fills - those logs are lost. After ClickHouse is back, chunks that failed wait out their retry backoff (scheduler.cap, 2000 s): the share falls over ~35 minutes, not at once."
+
+  # a dip of 9 minutes (a backlog drained within the hold), and another output's series low all along: nothing
+  - interval: 1m
+    input_series:
+      - series: 'fluentbit_output_chunk_available_capacity_percent{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", name="clickhouse", instance="10.0.0.1:15020"}'
+        values: '100x9 20x8 100x30'
+      - series: 'fluentbit_output_chunk_available_capacity_percent{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", name="http.1", instance="10.0.0.1:15020"}'
+        values: '10x50'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: LogIngestBufferFilling
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: LogIngestBufferFilling
+        exp_alerts: []
+
+  # fluent-bit Ready, its buffer's series never there: firing at 30m, not before
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", condition="true"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: LogIngestBufferUnwatched
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: LogIngestBufferUnwatched
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/LogIngestBufferUnwatched"
+              summary: "fluent-bit runs but its buffer metric is not scraped - a filling buffer would go unseen"
+
+  # the series there (it is watched), or fluent-bit not Ready (FluentbitDown's): nothing
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", condition="true"}'
+        values: '1x60'
+      - series: 'fluentbit_output_chunk_available_capacity_percent{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", name="clickhouse", instance="10.0.0.1:15020"}'
+        values: '100x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LogIngestBufferUnwatched
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="schnappy-infra", pod="t-schnappy-fluentbit-kqx4n", condition="true"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LogIngestBufferUnwatched
+        exp_alerts: []
+
+  # a steady count (ten's detached parts of old resets), and a clean-up of detached/: nothing
+  - interval: 1m
+    input_series:
+      - series: 'ClickHouseAsyncMetrics_NumberOfDetachedParts{namespace="schnappy-infra", pod="t-schnappy-clickhouse-0", instance="10.0.0.2:15020"}'
+        values: '408x30 0x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ClickHouseDetachedParts
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: ClickHouseDetachedParts
+        exp_alerts: []
+
+  # one part detached while running (408 -> 409 at 20m): firing at once, cleared once the rise is out of the hour
+  - interval: 1m
+    input_series:
+      - series: 'ClickHouseAsyncMetrics_NumberOfDetachedParts{namespace="schnappy-infra", pod="t-schnappy-clickhouse-0", instance="10.0.0.2:15020"}'
+        values: '408x19 409x100'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: ClickHouseDetachedParts
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: ClickHouseDetachedParts
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: schnappy-infra
+              pod: t-schnappy-clickhouse-0
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/ClickHouseDetachedParts"
+              summary: "ClickHouse t-schnappy-clickhouse-0: 1 more detached parts within the hour"
+      - eval_time: 85m
+        alertname: ClickHouseDetachedParts
+        exp_alerts: []
+
+  # a hard reset: the pod gone at 20m, back at 30m on a new IP (a new series) with 12 more detached at its start -
+  # each series alone is flat; per pod the count rose
+  - interval: 1m
+    input_series:
+      - series: 'ClickHouseAsyncMetrics_NumberOfDetachedParts{namespace="schnappy-infra", pod="t-schnappy-clickhouse-0", instance="10.0.0.2:15020"}'
+        values: '408x20 stale'
+      - series: 'ClickHouseAsyncMetrics_NumberOfDetachedParts{namespace="schnappy-infra", pod="t-schnappy-clickhouse-0", instance="10.0.0.9:15020"}'
+        values: '_x30 420x60'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ClickHouseDetachedParts
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: schnappy-infra
+              pod: t-schnappy-clickhouse-0
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/ClickHouseDetachedParts"
+              summary: "ClickHouse t-schnappy-clickhouse-0: 12 more detached parts within the hour"
+
+  # ClickHouse Ready, its detached parts' count never there: firing at 30m, not before; with the count there, nothing
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="schnappy-infra", pod="t-schnappy-clickhouse-0", condition="true"}'
+        values: '1x60'
+      - series: 'kube_pod_status_ready{namespace="schnappy-infra", pod="t-schnappy-clickhouse-backup-29953575-f4dz8", condition="true"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: ClickHouseMetricsMissing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ClickHouseMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://runbooks.pmon.dev/ClickHouseMetricsMissing"
+              summary: "ClickHouse runs but its metrics are not scraped - detached parts would go unseen"
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="schnappy-infra", pod="t-schnappy-clickhouse-0", condition="true"}'
+        values: '1x60'
+      - series: 'ClickHouseAsyncMetrics_NumberOfDetachedParts{namespace="schnappy-infra", pod="t-schnappy-clickhouse-0", instance="10.0.0.2:15020"}'
+        values: '408x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ClickHouseMetricsMissing
+        exp_alerts: []
+  # only a backup Job's pod Ready (not clickhouse-0): not ClickHouse's server - nothing
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="schnappy-infra", pod="t-schnappy-clickhouse-backup-29953575-f4dz8", condition="true"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ClickHouseMetricsMissing
+        exp_alerts: []

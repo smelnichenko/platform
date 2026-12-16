@@ -97,6 +97,8 @@ fluentbit:
   # a file found at the start without a position (a container started, a log rotated while Fluent Bit was down) read
   # from its start. Needs stateHostPath: with the positions gone with the pod every file would ship again
   readFromHead: false
+  # its HTTP server's port: its metrics (/api/v2/metrics/prometheus), which the pod's prometheus.io annotations name
+  metricsPort: 2020
 
 # Prometheus (scraping via ServiceMonitors, deployed separately via kube-prometheus-stack)
 prometheus:
