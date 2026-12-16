@@ -14,6 +14,15 @@ data:
         storage.path      /fluent-bit/db/
         storage.sync      normal
         storage.checksum  off
+        # its metrics (Prometheus' format on /api/v2/metrics/prometheus): the pod's prometheus.io annotations name the
+        # port and path, Istio's sidecar serves them on 15020 beside its own (the istio-pods PodMonitor). storage.metrics
+        # adds the buffer's chunk counts; the output's fluentbit_output_chunk_available_capacity_percent - the share of
+        # bufferLimit still free - is what LogIngestBufferFilling reads (2026-12-03 the 512M filled unseen in ~80 min
+        # and evicted an hour of every pod's logs)
+        HTTP_Server       On
+        HTTP_Listen       0.0.0.0
+        HTTP_Port         {{ .Values.fluentbit.metricsPort }}
+        storage.metrics   On
 
     [INPUT]
         Name              tail
@@ -140,10 +149,16 @@ data:
     # from [SERVICE] inherits to outputs. kube.*: the re-tagged kube.podlogs and any file's own tag (kept for good).
     [OUTPUT]
         Name              http
+        # the name its metrics carry (name="clickhouse"), which the buffer alert selects - not http.0, its place
+        Alias             clickhouse
         Match             kube.*
         Host              {{ include "schnappy.clickhouse.serviceName" . }}.{{ .Release.Namespace }}.svc
         Port              8123
-        URI               /?database=logs&date_time_input_format=best_effort&query=INSERT+INTO+logs.podlogs+FORMAT+JSONEachRow
+        # async_insert=1: ClickHouse gathers the inserts that arrive together - both workers', a backlog's drain of up to
+        # 128 chunks - into one part (compatibility 25.8 in users.xml turns it off by default; 26.2's default is on).
+        # wait_for_async_insert=1 keeps the answer after that part is written and fsynced (fsync_after_insert): a 200
+        # still means the lines are on ten's disk, and a refusal still reaches this insert, which retries it
+        URI               /?database=logs&date_time_input_format=best_effort&async_insert=1&wait_for_async_insert=1&query=INSERT+INTO+logs.podlogs+FORMAT+JSONEachRow
         Format            json_lines
         json_date_key     timestamp
         json_date_format  iso8601

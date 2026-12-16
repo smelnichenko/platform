@@ -19,6 +19,12 @@ spec:
       # the server's config and users are subPath mounts, never updated in a running pod: a change restarts it (the
       # system logs' TTL, 2026-10-16, would otherwise wait for an unrelated restart). The schemas are the init Job's
       annotations:
+        # its own metrics (config.xml's <prometheus> block: /metrics on 9363), merged by Istio's sidecar into 15020 - the
+        # istio-pods PodMonitor scrapes that; a few thousand series. ClickHouseDetachedParts reads
+        # ClickHouseAsyncMetrics_NumberOfDetachedParts from them. A change here restarts clickhouse-0
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9363"
+        prometheus.io/path: /metrics
         checksum/config: {{ print (.Files.Get "files/clickhouse-config.xml") (.Files.Get "files/clickhouse-users.xml") (include "schnappy.clickhouse.backupConfig" .) (ternary (.Files.Get "files/clickhouse-backup-user.xml") "" (eq (.Values.clickhouse.backup.enabled | toString) "true")) (ternary (.Files.Get "files/clickhouse-grafana-user.xml") "" (eq (.Values.clickhouse.grafanaUser | toString) "true")) | sha256sum }}
         {{- if eq (.Values.clickhouse.backup.enabled | toString) "true" }}
         # its backups go straight to the Pi store, past the sidecar (as production's CNPG pods' - barman through it

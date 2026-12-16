@@ -48,6 +48,9 @@
   <opentelemetry_span_log>
     <engine>engine MergeTree partition by toYYYYMM(finish_date) order by (finish_date, finish_time_us) ttl finish_date + INTERVAL 14 DAY DELETE</engine>
   </opentelemetry_span_log>
+  <!-- the heavy asynchronous metrics, off by default, every 120 s: NumberOfDetachedParts among them, which
+       ClickHouseDetachedParts reads (served on /metrics below). Off, the metric is not there at all -->
+  <asynchronous_metrics_enable_heavy_metrics>1</asynchronous_metrics_enable_heavy_metrics>
   <prometheus>
     <endpoint>/metrics</endpoint>
     <port>9363</port>

@@ -445,6 +445,72 @@ others = [get(kv, "Name") for kv in outs if kv not in http and takes(kv, RETAG)]
 if others: errs.append("other outputs take %s: %s" % (RETAG, others))
 sys.exit("; ".join(errs) if errs else 0)' || fail "Fluent Bit's one-insert-per-flush chain is not as it must be"
 
+# --- schnappy-observability: what the log alerts read stays readable --------------------------------------------------
+# LogIngestStopped, PartlyRefused and Rejected read Istio's request metrics on fluent-bit's sidecar (reporter source)
+# towards ClickHouse's Service; LogIngestBufferFilling and ClickHouseDetachedParts read fluent-bit's and ClickHouse's
+# own metrics, which the same sidecars merge into 15020 from the pods' prometheus.io annotations (the istio-pods
+# PodMonitor). So: fluent-bit's pod in the mesh - the namespace's istio.io/rev label injects it; nothing in its pod may
+# opt out, and a host-network pod gets no sidecar - and ClickHouse's port 8123 named http, the port fluent-bit sends to
+# (Istio takes the protocol from the name: renamed or unnamed it counts TCP bytes, istio_requests_total is gone and
+# LogIngestStopped fires on a healthy ingest while the 4xx alert never can); each annotation the port and path the
+# process serves; fluent-bit's output under the name the buffer alerts select; ClickHouse's heavy metrics on (the
+# detached parts' count is one, absent without them). And the DaemonSet's roll never runs two fluent-bits on one node:
+# with stateHostPath both would share one buffer and one positions DB
+obsall() { helm template t helm/schnappy-observability/ --namespace schnappy-infra --set fluentbit.enabled=true \
+  --set clickhouse.enabled=true --set clickhouse.password=x --set prometheus.enabled=true --set alertmanager.enabled=true "$@"; }
+obsall --show-only templates/fluentbit-daemonset.yaml --show-only templates/fluentbit-configmap.yaml \
+  --show-only templates/clickhouse-service.yaml --show-only templates/clickhouse-statefulset.yaml \
+  --show-only templates/clickhouse-configmap.yaml --show-only templates/prometheus-rules.yaml > .ci-out/log-metrics.yaml \
+  || fail "the log stack did not render"
+python3 - .ci-out/log-metrics.yaml <<'PY_LOG_METRICS' || fail "the log alerts' metrics are not wired as they must be (above)"
+import re, sys, yaml
+all_docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+docs = {d["kind"]: d for d in all_docs}
+ds, svc, sts, rules = docs["DaemonSet"], docs["Service"], docs["StatefulSet"], docs["PrometheusRule"]
+cms = [d for d in all_docs if d["kind"] == "ConfigMap"]
+fbconf = next(c["data"]["fluent-bit.conf"] for c in cms if "fluent-bit.conf" in c["data"])
+chconf = next(c["data"]["config.xml"] for c in cms if "config.xml" in c["data"])
+errs = []
+def conf(key):  # every value of a key in fluent-bit's config, comments aside
+    return [m.group(1).strip() for m in re.finditer(r"(?im)^[ \t]*%s[ \t]+(.+)$" % re.escape(key), fbconf)]
+pod = ds["spec"]["template"]
+opt = {**(pod["metadata"].get("labels") or {}), **(pod["metadata"].get("annotations") or {})}.get("sidecar.istio.io/inject")
+if opt not in (None, "true"):
+    errs.append("fluent-bit's pod opts out of the sidecar (sidecar.istio.io/inject: %s)" % opt)
+if pod["spec"].get("hostNetwork"):
+    errs.append("fluent-bit's pod on the host network: no sidecar is injected")
+ports = {p["port"]: p.get("name") for p in svc["spec"]["ports"]}
+fbport = int((conf("Port") or ["0"])[0])
+if ports.get(fbport) != "http":
+    errs.append("ClickHouse's Service port %s (fluent-bit's) named %r, not http: %s" % (fbport, ports.get(fbport), ports))
+us = ds["spec"].get("updateStrategy") or {}
+if us.get("type") != "RollingUpdate" or (us.get("rollingUpdate") or {}).get("maxSurge") not in (0, "0", "0%"):
+    errs.append("fluent-bit's DaemonSet may run two pods on a node in a roll (updateStrategy %s)" % us)
+ann = pod["metadata"].get("annotations") or {}
+if conf("HTTP_Server") != ["On"] or conf("storage.metrics") != ["On"]:
+    errs.append("fluent-bit's HTTP_Server %s, storage.metrics %s - both On" % (conf("HTTP_Server"), conf("storage.metrics")))
+want = {"prometheus.io/scrape": "true", "prometheus.io/port": (conf("HTTP_Port") or [None])[0],
+        "prometheus.io/path": "/api/v2/metrics/prometheus"}
+if {k: ann.get(k) for k in want} != want:
+    errs.append("fluent-bit's annotations %s, not %s" % ({k: ann.get(k) for k in want}, want))
+rtext = yaml.safe_dump(rules)
+sel = set(re.findall(r'fluentbit_output_chunk_available_capacity_percent\{[^}]*name="([^"]+)"', rtext))
+if not sel or sel != set(conf("Alias")):
+    errs.append("the buffer alerts select name=%s, the output's Alias is %s" % (sorted(sel), conf("Alias")))
+cann = sts["spec"]["template"]["metadata"].get("annotations") or {}
+prom = re.search(r"<prometheus>(.*?)</prometheus>", chconf, re.S)
+first = lambda pat: (re.search(pat, prom.group(1)) or [None, None])[1] if prom else None
+cwant = {"prometheus.io/scrape": "true", "prometheus.io/port": first(r"<port>(\d+)</port>"),
+         "prometheus.io/path": first(r"<endpoint>([^<]+)</endpoint>")}
+if not prom or {k: cann.get(k) for k in cwant} != cwant:
+    errs.append("ClickHouse's annotations %s, its <prometheus> serves %s" % ({k: cann.get(k) for k in cwant}, cwant))
+if "<asynchronous_metrics_enable_heavy_metrics>1</asynchronous_metrics_enable_heavy_metrics>" not in chconf:
+    errs.append("ClickHouse's heavy asynchronous metrics off: NumberOfDetachedParts is not served")
+for e in errs:
+    print("  " + e, file=sys.stderr)
+sys.exit(1 if errs else 0)
+PY_LOG_METRICS
+
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -
 # Tempo 3 does not replay 2's WAL, and what arrived after the explicit flush before that merge was lost. Read by
