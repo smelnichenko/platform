@@ -284,7 +284,7 @@ masiService:
     auto: false
     perTick: 10
     # Then match analysed jobs against the active masters by AI: the verified verdict per requirement replaces the free
-    # word score. Under the MATCH purpose share (0.25 of the day); needs AI on. matchPerTick postings a tick.
+    # word score. Under the MATCH purpose share (0.40 of the day); needs AI on. matchPerTick postings a tick.
     matchAuto: false
     matchPerTick: 10
   census:
