@@ -238,13 +238,13 @@ spec:
             {{- end }}
             - name: MASI_SITE_URL
               value: {{ required "masiService.mail.siteUrl is required when masiService.mail.enabled" .Values.masiService.mail.siteUrl | quote }}
-            # the operator's instant e-mail alerts: pipeline failures, new registry rows, matches above the score
+            # the operator's daily e-mail alert: the matches at the score or above
             - name: MASI_ALERTS_ENABLED
               value: {{ .Values.masiService.alerts.enabled | default false | toString | quote }}
             - name: MASI_ALERTS_TO
               value: {{ .Values.masiService.alerts.to | default "" | quote }}
             - name: MASI_ALERTS_MATCH_SCORE
-              value: {{ .Values.masiService.alerts.matchScore | default 0.8 | quote }}
+              value: {{ .Values.masiService.alerts.matchScore | default 80 | quote }}
             - name: MASI_ALERTS_TELEGRAM_BOT_TOKEN
               value: {{ .Values.masiService.alerts.telegramBotToken | default "" | quote }}
             - name: MASI_ALERTS_TELEGRAM_CHAT_ID
