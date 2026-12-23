@@ -43,6 +43,8 @@ spec:
       annotations:
         sidecar.istio.io/inject: "false"
     spec:
+      serviceAccountName: {{ include "schnappy.pushgateway.serviceName" . }}
+      automountServiceAccountToken: false  # it asks nothing of Kubernetes
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534

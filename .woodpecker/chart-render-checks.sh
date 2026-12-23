@@ -803,8 +803,8 @@ helm template t helm/schnappy-realtime/ --set centrifugo.externalSecret.enabled=
 helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --set clickhouse.password=x \
   --set fluentbit.enabled=true --set prometheus.enabled=true --set mimir.enabled=true --set tempo.enabled=true \
   --set alertmanager.enabled=true --set kubeStateMetrics.enabled=true --set pushgateway.enabled=true \
-  --set grafana.enabled=true --set grafana.adminPassword=x --set reports.enabled=true --set smartctl.enabled=true \
-  --set nodeExporter.enabled=true > $sel-obs.yaml || fail "schnappy-observability (everything on) did not render"
+  --set grafana.enabled=true --set grafana.adminPassword=x --set reports.enabled=true --set runbooks.enabled=true \
+  --set smartctl.enabled=true --set nodeExporter.enabled=true > $sel-obs.yaml || fail "schnappy-observability (everything on) did not render"
 helm template t helm/schnappy-sonarqube/ --set sonarqube.enabled=true --set vault.secretsEnabled=true > $sel-sq.yaml \
   || fail "schnappy-sonarqube did not render"
 helm template t helm/schnappy-auth/ --set keycloak.enabled=true --set keycloak.dbPassword=x > $sel-auth.yaml \
@@ -850,10 +850,11 @@ need(([{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "cn
 PY_SONARQUBE_DB
 # Every pod of the observability and SonarQube charts runs as a ServiceAccount its own chart renders: Alertmanager's,
 # Grafana's, Mimir's and SonarQube's were in no chart until 2026-12-14 (made by hand on 2026-04-10; the copy re-made
-# them by hand, and a DR rebuild started those pods under accounts nothing made). Those four bare, as production's are
-# (no labels, annotations or pull secrets: Argo adopts them unchanged), and the mesh's <release>-<name> for them - used
-# by no pod - not rendered; nor its <release>-clickhouse (ClickHouse runs as this chart's) and <release>-reports (the
-# reports server runs as the namespace's default)
+# them by hand, and a DR rebuild started those pods under accounts nothing made). Since 2026-12-23 the reports server, the
+# runbooks', the Pushgateway and the blackbox exporter too: they ran as the namespace's default, one identity for the four.
+# All of them bare, as production's hand-made ones are (no labels, annotations or pull secrets: Argo adopts them unchanged),
+# and the mesh's <release>-<name> for them - used by no pod - not rendered; nor its <release>-clickhouse (ClickHouse runs
+# as this chart's)
 python3 - $sel-obs.yaml $sel-sq.yaml $sel-mesh.yaml <<'PY_OWN_SAS' \
   || fail "a pod's ServiceAccount not its own chart's, or not as above (said above)"
 import sys, yaml
@@ -861,7 +862,7 @@ def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHON
     if not ok:
         sys.exit(why)
 obs, sq, mesh = ([d for d in yaml.safe_load_all(open(p)) if isinstance(d, dict)] for p in sys.argv[1:4])
-OWN = ("alertmanager", "grafana", "mimir", "sonarqube")
+OWN = ("alertmanager", "blackbox-exporter", "grafana", "mimir", "pushgateway", "reports", "runbooks", "sonarqube")
 def pod_spec(d):
     t = d["spec"]["jobTemplate"]["spec"]["template"] if d["kind"] == "CronJob" else d["spec"]["template"]
     return t["spec"]
@@ -880,7 +881,7 @@ for docs in (obs, sq):
 deployments = {d["metadata"]["name"] for d in obs + sq if d.get("kind") == "Deployment"}
 seen = [n for n in OWN if "t-schnappy-" + n in deployments]
 need(seen == list(OWN), "the renders hold only %s of %s - a render flag dropped" % (seen, OWN))
-own = {"t-schnappy-" + n for n in OWN + ("clickhouse", "reports")}
+own = {"t-schnappy-" + n for n in OWN + ("clickhouse",)}
 twins = [d["metadata"]["name"] for d in mesh if d.get("kind") == "ServiceAccount" and d["metadata"]["name"] in own]
 need(not twins, "the mesh still makes %s - used by no pod" % twins)
 PY_OWN_SAS

@@ -19,6 +19,7 @@ spec:
       annotations:
         checksum/nginx: {{ include (print $.Template.BasePath "/runbooks-configmap.yaml") . | sha256sum }}
     spec:
+      serviceAccountName: {{ $fn }}-runbooks
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true

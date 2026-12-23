@@ -76,6 +76,8 @@ spec:
       annotations:
         sidecar.istio.io/inject: "false"
     spec:
+      serviceAccountName: {{ $fn }}-blackbox-exporter
+      automountServiceAccountToken: false  # neither container asks anything of Kubernetes
       containers:
         - name: blackbox
           image: prom/blackbox-exporter:v0.30.0
