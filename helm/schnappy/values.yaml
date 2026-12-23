@@ -251,9 +251,8 @@ masiService:
     # The operator's LinkedIn session cookie (li_at): with it the wildcard reads the company pages themselves.
     linkedinLiAt: ""
   alerts:
-    # The operator's e-mail alerts, one mail a day: the AI matches at matchScore or above, a whole number of the 1 to 100 a
-    # match has (masi does not start with any other) - a source's trouble is the masi Sources page's, never an alert.
-    # Needs mail.enabled above. Off until switched on per environment.
+    # The operator's e-mail alerts, one mail a day: the AI matches at matchScore or above (a match has 1 to 100) - a source's
+    # trouble is the masi Sources page's, never an alert. Needs mail.enabled above. Off until switched on per environment.
     enabled: false
     to: ""
     matchScore: 80
