@@ -531,3 +531,101 @@ tests:
             exp_annotations:
               runbook_url: https://runbooks.pmon.dev/MasiAddressesUnplaced
               summary: "5 of masi's current official addresses of EE name no place it holds, for two days"
+
+  # the search outbox's oldest entry: both pods read one table. Nothing waits for ten minutes, then one change waits on
+  # and on (its age rises with the clock) until it is written at 62m. Pod b's measure fails from the start (it keeps
+  # its 0): the largest decides. Past 30 minutes at 41m, the alert ten minutes on
+  - interval: 1m
+    input_series:
+      - series: 'masi_search_outbox_oldest_seconds{job="schnappy-masi", namespace="schnappy-production", pod="masi-a"}'
+        values: '0x10 60+60x50 0x20'
+      - series: 'masi_search_outbox_oldest_seconds{job="schnappy-masi", namespace="schnappy-production", pod="masi-b"}'
+        values: '0x82'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: MasiSearchBehind
+        exp_alerts: []          # over 30 minutes, not yet for ten
+      - eval_time: 55m
+        alertname: MasiSearchBehind
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: schnappy-production, job: schnappy-masi }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiSearchBehind
+              summary: "a change has waited 45m 0s to reach masi's search indexes: a search by address shows older data"
+      - eval_time: 70m
+        alertname: MasiSearchBehind
+        exp_alerts: []          # written: nothing waits
+
+  # the search indexes, each pod's own look; the smallest across the pods. jobs: there, then OpenSearch stops answering
+  # both pods at 6m - the alert thirty minutes on. companies: pod a asks it all along, pod b is cut off from OpenSearch
+  # (0) - one pod is enough, the alert at 30m. gazetteer: pod a's build never ends (0), pod b has no search address yet
+  # (NaN, passed over) - the 0 decides. people: no pod has looked - no alert however long
+  - interval: 1m
+    input_series:
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="jobs", pod="masi-a"}'
+        values: '1x5 0x39'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="jobs", pod="masi-b"}'
+        values: '1x5 0x39'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="companies", pod="masi-a"}'
+        values: '1x45'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="companies", pod="masi-b"}'
+        values: '0x45'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="gazetteer", pod="masi-a"}'
+        values: '0x45'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="gazetteer", pod="masi-b"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 46 samples (the notation has no NaNxN)
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="people", pod="masi-a"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 46 samples (the notation has no NaNxN)
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="people", pod="masi-b"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 46 samples (the notation has no NaNxN)
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: MasiSearchNotReady
+        exp_alerts: []          # not yet for thirty minutes, any of them
+      - eval_time: 33m
+        alertname: MasiSearchNotReady
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: schnappy-production, job: schnappy-masi, index: companies }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiSearchNotReady
+              summary: "masi's search index companies is not there or does not answer: a search by address answers 503"
+          - exp_labels: { severity: warning, namespace: schnappy-production, job: schnappy-masi, index: gazetteer }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiSearchNotReady
+              summary: "masi's search index gazetteer is not there or does not answer: a search by address answers 503"
+      - eval_time: 40m
+        alertname: MasiSearchNotReady
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: schnappy-production, job: schnappy-masi, index: companies }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiSearchNotReady
+              summary: "masi's search index companies is not there or does not answer: a search by address answers 503"
+          - exp_labels: { severity: warning, namespace: schnappy-production, job: schnappy-masi, index: gazetteer }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiSearchNotReady
+              summary: "masi's search index gazetteer is not there or does not answer: a search by address answers 503"
+          - exp_labels: { severity: warning, namespace: schnappy-production, job: schnappy-masi, index: jobs }
+            exp_annotations:
+              runbook_url: https://runbooks.pmon.dev/MasiSearchNotReady
+              summary: "masi's search index jobs is not there or does not answer: a search by address answers 503"
+
+  # a deploy's short zeros are no alert. jobs, a deploy that raises the indexes' form: the new pod a builds it in its first
+  # minutes, the old pod b reads 0 (the index is a newer masi's) until it is gone at 5m. companies, the deploy that
+  # connects the search: pod a has built it by 5m, pod b has no search address yet (NaN, passed over)
+  - interval: 1m
+    input_series:
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="jobs", pod="masi-a"}'
+        values: '0x1 1x43'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="jobs", pod="masi-b"}'
+        values: '0x4 stale'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="companies", pod="masi-a"}'
+        values: '0x4 1x40'
+      - series: 'masi_search_index_ready{job="schnappy-masi", namespace="schnappy-production", index="companies", pod="masi-b"}'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'   # NaN, 46 samples (the notation has no NaNxN)
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MasiSearchNotReady
+        exp_alerts: []          # 0 on both indexes, for minutes only
+      - eval_time: 40m
+        alertname: MasiSearchNotReady
+        exp_alerts: []          # there since 5m

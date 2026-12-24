@@ -135,6 +135,11 @@ spec:
             - name: MASI_AI_IN_FLIGHT
               value: {{ .Values.masiService.ai.inFlight | quote }}
             {{- end }}
+            {{- if eq (.Values.masiService.search.enabled | toString) "true" }}
+            # the search index (schnappy-data's OpenSearch): plain HTTP in the pod, the mesh's mTLS on the wire
+            - name: MASI_SEARCH_URL
+              value: "http://{{ include "schnappy.opensearch.serviceName" . }}:9200"
+            {{- end }}
             - name: MASI_TUNING_AUTO
               value: {{ .Values.masiService.tuning.auto | toString | quote }}
             # open jobs analysed by the cheap model ahead of any request, so they can be ranked; spends under the SCORE share
