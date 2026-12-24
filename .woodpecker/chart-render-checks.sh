@@ -1295,8 +1295,8 @@ osap=$(helm template t helm/schnappy-mesh/ --show-only templates/authorization-p
 [ "$(echo "$osap" | grep -c 'sa/t-schnappy-')" = 1 ] && echo "$osap" | grep -q 'sa/t-schnappy-masi$' || fail "OpenSearch's AuthorizationPolicy admits more or other than masi"
 helm template t helm/schnappy-mesh/ --show-only templates/service-accounts.yaml | grep -q 'name: t-schnappy-opensearch$' || fail "no OpenSearch ServiceAccount"
 # masi's side of it (masiService.search.enabled): the one switch gives masi the address of OpenSearch's Service, ONE egress
-# rule, to OpenSearch's pods on 9200, and the two alerts of the search; off, as by default, none of the three (without a
-# search index nothing works the outbox off: its age would only grow, and the alert with it)
+# rule, to OpenSearch's pods on 9200, and the two alerts of the search; off, as by default, none of the three (a masi
+# without the address throws the outbox's entries away every 5 s: its age reads 0 and its indexes NaN, nothing to watch)
 ossvc=$(echo "$os" | awk '/^kind: Service$/ {s=1} s && /^---/ {exit} s')
 echo "$ossvc" | grep -q '^  name: t-schnappy-opensearch$' && echo "$ossvc" | grep -q '^      port: 9200$' || fail "OpenSearch's Service is not t-schnappy-opensearch on 9200"
 ms=$(helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set alerts.enabled=true --set masiService.enabled=true \

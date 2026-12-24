@@ -488,9 +488,11 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/MasiAddressesUnplaced"
             summary: "{{"{{"}} $value {{"}}"}} of masi's current official addresses of {{"{{"}} $labels.country {{"}}"}} name no place it holds, for two days"
         {{- if eq (.Values.masiService.search.enabled | toString) "true" }}
-        # the search indexes (masi's SearchIndexer), only where masi has a search index: without one nothing works the
-        # outbox off, and its age only grows. A change waits seconds, a build of every index minutes. The largest across
-        # the pods in both: they read one outbox, and an index that one pod finds is there (one that has not looked: NaN)
+        # the search indexes (masi's SearchIndexer), only where masi has a search index: a pod without the address throws
+        # the outbox's entries away every 5 s, its age reads 0 and its indexes NaN - nothing to watch. A change waits
+        # seconds, a build of every index about a minute. The outbox is one table: the largest age across the pods. An
+        # index is each pod's own look: the smallest, so one pod cut off from OpenSearch tells (its 0 beside the other's
+        # 1); a pod that has not looked yet, or has no address, reads NaN and is passed over
         - alert: MasiSearchBehind
           expr: max by (job, namespace) (masi_search_outbox_oldest_seconds{job="schnappy-masi", namespace="{{ $ns }}"}) > 1800
           for: 10m
@@ -501,7 +503,7 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/MasiSearchBehind"
             summary: "a change has waited {{"{{"}} $value | humanizeDuration {{"}}"}} to reach masi's search indexes: a search by address shows older data"
         - alert: MasiSearchNotReady
-          expr: max by (job, namespace, index) (masi_search_index_ready{job="schnappy-masi", namespace="{{ $ns }}"}) == 0
+          expr: min by (job, namespace, index) (masi_search_index_ready{job="schnappy-masi", namespace="{{ $ns }}"}) == 0
           for: 30m
           labels:
             severity: warning
