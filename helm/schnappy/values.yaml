@@ -215,6 +215,11 @@ masiService:
     dailyBudgetUsd: "1"
     monthlyBudgetUsd: "20"
     inFlight: 2
+  search:
+    # The search by address and by distance: schnappy-data's OpenSearch (opensearch.enabled there). On, masi gets its
+    # address (MASI_SEARCH_URL), an egress rule to it and the search's two alerts (MasiSearchBehind, MasiSearchNotReady).
+    # Off, masi has no address of it, those searches answer 503 and everything else goes on.
+    enabled: false
   apiDocs:
     # The OpenAPI document and Swagger UI (/api/masi/api-docs, /api/masi/swagger-ui/): off unless an environment
     # switches them on — test does, production never; the gateway answers the docs paths to LAN callers only besides.

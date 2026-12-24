@@ -487,6 +487,29 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/MasiAddressesUnplaced"
             summary: "{{"{{"}} $value {{"}}"}} of masi's current official addresses of {{"{{"}} $labels.country {{"}}"}} name no place it holds, for two days"
+        {{- if eq (.Values.masiService.search.enabled | toString) "true" }}
+        # the search indexes (masi's SearchIndexer), only where masi has a search index: without one nothing works the
+        # outbox off, and its age only grows. A change waits seconds, a build of every index minutes. The largest across
+        # the pods in both: they read one outbox, and an index that one pod finds is there (one that has not looked: NaN)
+        - alert: MasiSearchBehind
+          expr: max by (job, namespace) (masi_search_outbox_oldest_seconds{job="schnappy-masi", namespace="{{ $ns }}"}) > 1800
+          for: 10m
+          labels:
+            severity: warning
+            namespace: {{ $ns }}
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/MasiSearchBehind"
+            summary: "a change has waited {{"{{"}} $value | humanizeDuration {{"}}"}} to reach masi's search indexes: a search by address shows older data"
+        - alert: MasiSearchNotReady
+          expr: max by (job, namespace, index) (masi_search_index_ready{job="schnappy-masi", namespace="{{ $ns }}"}) == 0
+          for: 30m
+          labels:
+            severity: warning
+            namespace: {{ $ns }}
+          annotations:
+            runbook_url: "https://runbooks.pmon.dev/MasiSearchNotReady"
+            summary: "masi's search index {{"{{"}} $labels.index {{"}}"}} is not there or does not answer: a search by address answers 503"
+        {{- end }}
         - alert: MasiPlacesGaugeAbsent
           expr: |
             absent(masi_places{job="schnappy-masi", namespace="{{ $ns }}"})

@@ -1294,6 +1294,31 @@ echo "$osnp" | grep -q 'port: 9200$' || fail "OpenSearch's NetworkPolicy not on 
 osap=$(helm template t helm/schnappy-mesh/ --show-only templates/authorization-policies.yaml | awk '/name: t-schnappy-opensearch$/ {a=1} a && /^---/ {exit} a')
 [ "$(echo "$osap" | grep -c 'sa/t-schnappy-')" = 1 ] && echo "$osap" | grep -q 'sa/t-schnappy-masi$' || fail "OpenSearch's AuthorizationPolicy admits more or other than masi"
 helm template t helm/schnappy-mesh/ --show-only templates/service-accounts.yaml | grep -q 'name: t-schnappy-opensearch$' || fail "no OpenSearch ServiceAccount"
+# masi's side of it (masiService.search.enabled): the one switch gives masi the address of OpenSearch's Service, ONE egress
+# rule, to OpenSearch's pods on 9200, and the two alerts of the search; off, as by default, none of the three (without a
+# search index nothing works the outbox off: its age would only grow, and the alert with it)
+ossvc=$(echo "$os" | awk '/^kind: Service$/ {s=1} s && /^---/ {exit} s')
+echo "$ossvc" | grep -q '^  name: t-schnappy-opensearch$' && echo "$ossvc" | grep -q '^      port: 9200$' || fail "OpenSearch's Service is not t-schnappy-opensearch on 9200"
+ms=$(helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set alerts.enabled=true --set masiService.enabled=true \
+  --set masiService.search.enabled=true)
+msdoc() { echo "$ms" | awk -v k="$1" -v n="$2" '/^---/ { on = 0; k1 = 0 } $0 == "kind: " k { k1 = 1 } k1 && $0 == "  name: " n { on = 1; k1 = 0 } on'; }
+[ "$(envv "$(msdoc Deployment t-schnappy-masi)" MASI_SEARCH_URL)" = '"http://t-schnappy-opensearch:9200"' ] || fail "masi's search address is not OpenSearch's Service"
+mseg=$(sect "$(msdoc NetworkPolicy t-schnappy-masi-service)" egress)
+[ "$(echo "$mseg" | grep -c 'port: 9200$')" = 1 ] || fail "masi with its search on must reach 9200 in exactly one egress rule"
+# that rule whole (to the next rule's start, comments aside): its peer carries labels OpenSearch's pods carry (the
+# StatefulSet's pod template), its component among them, and it is that one peer on that one port
+osrule=$(echo "$mseg" | awk '/^ *#/ { next } /^    - / { if (hit) exit; blk = "" } { blk = blk "\n" $0 } /port: 9200$/ { hit = 1 } END { if (hit) print blk }')
+ospeer=$(echo "$osrule" | grep 'app.kubernetes.io/' | sed 's/^ *//')
+ospod=$(echo "$os" | awk '/^kind: StatefulSet$/ {s=1} s && /^  template:/ {t=1} t && /^    spec:/ {exit} t' | grep 'app.kubernetes.io/' | sed 's/^ *//')
+echo "$ospeer" | grep -qx 'app.kubernetes.io/component: opensearch' && [ -n "$ospod" ] && [ -z "$(echo "$ospeer" | grep -vxF "$ospod")" ] \
+  || fail "masi's egress rule on 9200 does not select OpenSearch's pods: $(echo "$ospeer" | tr '\n' ' ')"
+[ "$(echo "$osrule" | grep -c '^        - \(podSelector\|namespaceSelector\|ipBlock\)')" = 1 ] && [ "$(echo "$osrule" | grep -c 'port: ')" = 1 ] \
+  || fail "masi's egress rule on 9200 has more than OpenSearch's pods and that port"
+msrules=$(msdoc PrometheusRule t-schnappy-app-alerts)
+for a in MasiSearchBehind MasiSearchNotReady; do echo "$msrules" | grep -q "alert: $a\$" || fail "masi with its search on has no $a alert"; done
+echo "$dep" | grep -q 'name: MASI_SEARCH_URL$' && fail "masi has a search address with its search switched off"
+echo "$meg" | grep -q 'port: 9200$' && fail "masi's policy reaches 9200 with its search switched off"
+echo "$rules" | grep -q 'alert: MasiSearch' && fail "a search alert rendered with masi's search switched off"
 pgnp=$(data --set networkPolicies.enabled=true --show-only templates/network-policies.yaml | awk '/^---/ { on = 0 } /^  name: t-schnappy-cnpg-postgres$/ { on = 1 } on')
 [ -n "$pgnp" ] || fail "no cnpg-postgres NetworkPolicy rendered"
 for c in monitor admin chat chess masi; do

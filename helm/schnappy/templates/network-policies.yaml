@@ -449,6 +449,16 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    {{- if eq (.Values.masiService.search.enabled | toString) "true" }}
+    # masi → OpenSearch (its search indexes)
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "schnappy.opensearch.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 9200
+    {{- end }}
     {{- if eq (.Values.masiService.browser.enabled | toString) "true" }}
     # masi → its headless browser (CDP)
     - to:

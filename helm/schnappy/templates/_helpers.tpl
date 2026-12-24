@@ -230,6 +230,16 @@ app.kubernetes.io/component: masi-browser
 {{- printf "%s-kafka" (include "schnappy.fullname" .) }}
 {{- end }}
 
+{{/* schnappy-data's OpenSearch, by the same names there */}}
+{{- define "schnappy.opensearch.serviceName" -}}
+{{- printf "%s-opensearch" (include "schnappy.fullname" .) }}
+{{- end }}
+
+{{- define "schnappy.opensearch.selectorLabels" -}}
+{{ include "schnappy.selectorLabels" . }}
+app.kubernetes.io/component: opensearch
+{{- end }}
+
 {{- define "schnappy.scylla.serviceName" -}}
 {{- printf "%s-scylla" (include "schnappy.fullname" .) }}
 {{- end }}

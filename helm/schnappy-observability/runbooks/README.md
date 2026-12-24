@@ -64,6 +64,8 @@ Each page answers: **What fired?**, **How bad?**, **First steps**, **Root-cause 
 - [MasiAddressesNotChecked](MasiAddressesNotChecked.md)
 - [MasiAddressesDropped](MasiAddressesDropped.md)
 - [MasiAddressesUnplaced](MasiAddressesUnplaced.md)
+- [MasiSearchBehind](MasiSearchBehind.md)
+- [MasiSearchNotReady](MasiSearchNotReady.md)
 
 ## Stub (summary only)
 
