@@ -13,7 +13,7 @@ None directly: the places are served as before. What is lost is the warning of a
 ## First steps
 
 ```bash
-kubectl -n <ns> exec deploy/<ns>-masi -c masi -- wget -qO- localhost:8080/api/masi/actuator/prometheus | grep masi_places
+kubectl -n <ns> exec deploy/<ns>-masi -c istio-proxy -- curl -s localhost:8080/api/masi/actuator/prometheus | grep masi_places
 kubectl -n <ns> logs deploy/<ns>-masi -c masi --since=1h | grep -i 'places'
 ```
 

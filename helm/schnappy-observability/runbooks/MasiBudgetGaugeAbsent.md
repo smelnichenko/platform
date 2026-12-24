@@ -16,7 +16,7 @@ Spend is still capped inside masi (the cap is checked in the ledger transaction,
 
 ```bash
 kubectl -n <ns> logs deploy/<ns>-masi -c masi --since=1h | grep -iE 'budget|ledger|gauge'
-kubectl -n <ns> exec deploy/<ns>-masi -c masi -- wget -qO- localhost:8080/api/masi/actuator/prometheus | grep masi_llm_budget
+kubectl -n <ns> exec deploy/<ns>-masi -c istio-proxy -- curl -s localhost:8080/api/masi/actuator/prometheus | grep masi_llm_budget
 ```
 
 ## Common causes
