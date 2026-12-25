@@ -51,7 +51,7 @@ postgres:
 # In both modes apps resolve `<release>-valkey.<ns>.svc` and use VALKEY_PASSWORD.
 valkey:
   enabled: true
-  image: valkey/valkey:9.2.1-alpine
+  image: valkey/valkey:9.2.2-alpine
   password: ""
   existingSecret: ""
   resources:
@@ -73,7 +73,7 @@ valkey:
 # PVC deleted and made again - the indexes rebuilt by their writer from Postgres, as at any time.
 opensearch:
   enabled: false
-  image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
+  image: opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
   heap: 2g
   resources:
     requests: { memory: "3Gi", cpu: "500m", ephemeral-storage: "256Mi" }
@@ -263,6 +263,6 @@ cnpg:
   # between modes.
   ephemeral: false
   ephemeralStorageSize: 100Mi
-  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:d8fa1853a8fa8f124d1396b410ab1f94ba5d143dc631ce8b017e32122225e4b3
+  ephemeralImage: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:9bcb0686d78d4e9cd31e704c30356364d705233284e88c30f219460edf2257bf
   # the cluster's image - each environment's values move it
-  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:d8fa1853a8fa8f124d1396b410ab1f94ba5d143dc631ce8b017e32122225e4b3
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:9bcb0686d78d4e9cd31e704c30356364d705233284e88c30f219460edf2257bf

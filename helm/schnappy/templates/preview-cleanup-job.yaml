@@ -66,7 +66,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: cleanup
-          image: alpine/k8s:1.36.7@sha256:43858221294d9744b8782bd5f7b11da782e9f635d3a7e07738800f8482a5a757
+          image: alpine/k8s:1.36.8@sha256:b8b23ddaa464e75889d71fcd8581d19bcad4d0b84d42ee7532afe2806031c034
           env:
             - name: PR_NUMBER
               value: {{ .Values.previewNumber | quote }}

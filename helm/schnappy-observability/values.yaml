@@ -26,7 +26,7 @@ gateway:
 # Both backends can be on simultaneously during cutover.
 clickhouse:
   enabled: false
-  image: clickhouse/clickhouse-server:26.8.61.11-alpine
+  image: clickhouse/clickhouse-server:26.8.72.6-alpine
   password: ""
   existingSecret: ""
   resources:
@@ -80,7 +80,7 @@ clickhouse:
 # Fluent-bit log shipper.
 fluentbit:
   enabled: false
-  image: cr.fluentbit.io/fluent/fluent-bit:5.2.1
+  image: cr.fluentbit.io/fluent/fluent-bit:5.2.2
   # 512Mi: one insert per flush drains a backlog in chunks of up to ~2 MB, 128 at once - measured 301 MiB anonymous
   # where one chunk per file peaked at 77 MiB; the rest of its 567 MiB RSS was the chunks' mapped file pages, which
   # the kernel writes back and reclaims under the limit (no OOM through a 129-chunk drain)
@@ -193,7 +193,7 @@ pushgateway:
 # Grafana
 grafana:
   enabled: false
-  image: grafana/grafana:13.4.0  # production's own (see mimir.image)
+  image: grafana/grafana:13.4.1  # production's own (see mimir.image)
   # GF_PLUGINS_PREINSTALL_AUTO_UPDATE (a value removed: Grafana's own default). Grafana 13 on this chart's read-only
   # root filesystem needs false (grafana-deployment.yaml says why) - production's value too
   pluginsPreinstallAutoUpdate: false
@@ -212,7 +212,7 @@ grafana:
   database: sqlite
   cnpg:
     enabled: false
-    imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:d8fa1853a8fa8f124d1396b410ab1f94ba5d143dc631ce8b017e32122225e4b3
+    imageName: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie@sha256:9bcb0686d78d4e9cd31e704c30356364d705233284e88c30f219460edf2257bf
     storage:
       size: 1Gi
       storageClass: ""
