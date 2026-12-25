@@ -642,8 +642,9 @@ spec:
           annotations:
             runbook_url: "https://runbooks.pmon.dev/ScyllaBackupMissed"
             summary: "Scylla Manager: backup task {{ "{{" }} $labels.task {{ "}}" }} of cluster {{ "{{" }} $labels.cluster {{ "}}" }} has not succeeded for 26 h"
-        # a live backup task with no last success: never succeeded since Manager started (an upgrade restarts it), or
-        # never run at all
+        # a live backup task with no last success on record: never run, or none good among the runs Manager keeps. Since
+        # Manager 3.13 a restart no longer empties this: at its start it reads each task's last success back from the
+        # task's last 50 runs (production, 2026-12-25: started 05:02 UTC, the backup's last success shown as 03:00 UTC)
         - alert: ScyllaBackupNeverSucceeded
           expr: >-
             max by (namespace, name, task) (
@@ -654,7 +655,7 @@ spec:
             severity: warning
           annotations:
             runbook_url: "https://runbooks.pmon.dev/ScyllaBackupNeverSucceeded"
-            summary: "Scylla Manager: backup task {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.name {{ "}}" }} ({{ "{{" }} $labels.task {{ "}}" }}) has not succeeded since Manager started"
+            summary: "Scylla Manager: backup task {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.name {{ "}}" }} ({{ "{{" }} $labels.task {{ "}}" }}) has no successful run on record"
         - alert: ScyllaManagerTaskFailed
           expr: increase(scylla_manager_scheduler_run_total{type=~"backup|repair", status=~"ERROR|ABORTED"}[1h]) > 0
           labels:

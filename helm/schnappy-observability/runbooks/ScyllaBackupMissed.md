@@ -4,7 +4,7 @@
 
 ## What fired
 
-A live backup task (the operator's ScyllaDBManagerTask, by its Manager ID) has not succeeded for 26 h (`time() - scylla_manager_scheduler_last_success{type="backup"} > 26 * 3600`, the live tasks only - Manager keeps a deleted task's last success).
+A live backup task (the operator's ScyllaDBManagerTask, by its Manager ID) has not succeeded for 26 h (`time() - scylla_manager_scheduler_last_success{type="backup"} > 26 * 3600`, the live tasks only: up to Manager 3.12 a deleted task's last success went on being exported; 3.13 drops a deleted task's series, by its source - the join with the operator's tasks stays either way).
 
 ## How bad
 

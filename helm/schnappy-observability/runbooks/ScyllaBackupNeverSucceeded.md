@@ -4,7 +4,7 @@
 
 ## What fired
 
-A live backup task - one the operator keeps as a ScyllaDBManagerTask (`namespace`/`name` in the alert, `task` its Manager ID) - has had no successful run since Scylla Manager last started, or none at all (its metrics are counted from its start: after an upgrade restarted it, the daily backup has not succeeded once in 26 h). A deleted task or cluster is not counted: Manager keeps exporting its counters at 0.
+A live backup task - one the operator keeps as a ScyllaDBManagerTask (`namespace`/`name` in the alert, `task` its Manager ID) - has no successful run on record: it never ran, or none of the runs Manager keeps was good. Since Manager 3.13 a restart of Manager does not empty this - at its start it reads each task's last success back from the task's last 50 runs (seen in production on 2026-12-25: Manager started 05:02 UTC and showed the backup's last success of 03:00 UTC). Up to 3.12 the metric was counted from Manager's start, and this alert also meant "not once in the 26 h since an upgrade restarted it". A deleted task or cluster is not counted: Manager keeps exporting its counters at 0.
 
 ## How bad
 
