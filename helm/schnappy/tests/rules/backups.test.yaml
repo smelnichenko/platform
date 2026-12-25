@@ -2,7 +2,7 @@
 # Postgres: CNPG's Cluster status through kube-state-metrics - archiving failing, the last backup failed, none for 26 h,
 # none ever on a cluster with a backup store; the backups' age from the Barman Cloud plugin's ObjectStore record of the
 # archive each Cluster writes now (its backup store's object_store and server_name). Scylla Manager: its scheduler's last success per live backup task - one the
-# operator's ScyllaDBManagerTask names (none for 26 h, none since Manager started) -, a backup or repair run in ERROR or
+# operator's ScyllaDBManagerTask names (none for 26 h, none on record) -, a backup or repair run in ERROR or
 # ABORTED, Manager not scraped.
 rule_files:
   - rendered-infra-rules.yaml
@@ -242,7 +242,7 @@ tests:
           - exp_labels: {severity: warning, namespace: n, name: new, task: new}
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/ScyllaBackupNeverSucceeded"
-              summary: "Scylla Manager: backup task n/new (new) has not succeeded since Manager started"
+              summary: "Scylla Manager: backup task n/new (new) has no successful run on record"
       - eval_time: 10h
         alertname: ScyllaManagerDown
       # the backup tasks listed, Manager scraped: watched
