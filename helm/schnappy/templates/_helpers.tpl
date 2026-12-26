@@ -298,14 +298,6 @@ scylla/cluster: {{ include "schnappy.scylla.serviceName" . }}
 app.kubernetes.io/component: scylla
 {{- end }}
 {{- end }}
-
-{{- define "schnappy.elasticsearch.selectorLabels" -}}
-{{ include "schnappy.selectorLabels" . }}
-app.kubernetes.io/component: elasticsearch
-{{- end }}
-
-
-
 {{- define "schnappy.alertmanager.selectorLabels" -}}
 {{ include "schnappy.selectorLabels" . }}
 app.kubernetes.io/component: alertmanager
