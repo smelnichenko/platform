@@ -223,7 +223,7 @@ steps:
       HOME: /tmp  # no user of its own in the image: a home it can write (helm's registry cache)
       # Renovate moves it with infra's chart (ops' preset reads this annotation: the same datasource, name and repository)
       # renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
-      KUBE_PROMETHEUS_STACK_VERSION: 94.5.0
+      KUBE_PROMETHEUS_STACK_VERSION: 94.7.1
 
   # Alertmanager's config in Alertmanager's own image (the one infra's values run: values.yaml's alertmanager.image -
   # move this tag with it): amtool takes it, each alert's route as production's, and the upgrade cycle's notices through
