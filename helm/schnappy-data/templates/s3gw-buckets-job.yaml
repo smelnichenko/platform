@@ -99,7 +99,7 @@ spec:
         - name: create-buckets
           # AWS's own CLI, not MinIO's mc: MinIO withdrew the mc images on 2026-09-24 (quay.io 401, docker.io
           # gone). aws-cli, unlike rclone, also sets the bucket policy a public-read bucket needs.
-          image: amazon/aws-cli:2.44.6@sha256:e07188145126632ca45119edb68b75d58d1892d208eb5700b3ac669c1f0b5991
+          image: amazon/aws-cli:2.44.7@sha256:fb403a66a6ff9d8b166a20c18e6904b04aa25fcf8f27ce748752dcffece394f7
           resources:
             requests: { cpu: 500m, memory: 64Mi }
             # aws-cli is a Python program: its start-up needs CPU - a node shares it by request when loaded
