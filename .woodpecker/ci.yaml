@@ -88,9 +88,9 @@ steps:
   # ClickHouse started on the chart's config in the chart's image: a config it refuses fails here, not at production's
   # restart (the script says what else it checks, and why)
   - name: clickhouse-config-start
-    image: clickhouse/clickhouse-server:26.8.73.10-alpine
+    image: clickhouse/clickhouse-server:26.8.74.6-alpine
     environment:
-      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.73.10-alpine
+      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.74.6-alpine
     commands:
       - sh .woodpecker/clickhouse-config-start.sh
     backend_options:
@@ -100,9 +100,9 @@ steps:
   # the runbook's way back for a table ClickHouse refuses at its start (LogIngestStopped, Broken parts), drilled on the
   # chart's image and config: the force_restore_data flag loads a table with more empty broken parts than the limit
   - name: clickhouse-force-restore-drill
-    image: clickhouse/clickhouse-server:26.8.73.10-alpine
+    image: clickhouse/clickhouse-server:26.8.74.6-alpine
     environment:
-      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.73.10-alpine
+      CI_STEP_IMAGE_CHECK: clickhouse/clickhouse-server:26.8.74.6-alpine
     commands:
       - sh .woodpecker/clickhouse-force-restore-drill.sh
     depends_on: [clickhouse-config-start] # one ClickHouse at a time: each sizes itself to the node's memory
@@ -223,7 +223,7 @@ steps:
       HOME: /tmp  # no user of its own in the image: a home it can write (helm's registry cache)
       # Renovate moves it with infra's chart (ops' preset reads this annotation: the same datasource, name and repository)
       # renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
-      KUBE_PROMETHEUS_STACK_VERSION: 96.9.4
+      KUBE_PROMETHEUS_STACK_VERSION: 96.9.5
 
   # Alertmanager's config in Alertmanager's own image (the one infra's values run: values.yaml's alertmanager.image -
   # move this tag with it): amtool takes it, each alert's route as production's, and the upgrade cycle's notices through
