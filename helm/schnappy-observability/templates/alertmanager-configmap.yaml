@@ -25,7 +25,7 @@ data:
         # label of its own each (a second one of a kind for a unit is mailed) - first, so neither the critical route
         # nor kagent takes them: one mail a notice, kind and unit grouped apart, repeated only past its life (72 h,
         # under the 120 h a notification is kept), never a "resolved" (a notice's end is no all-clear); a page (critical:
-        # a one-way change failed) hourly until the runner resolves it
+        # a one-way change failed) once a day until the runner resolves it
         - match:
             alertname: UpgradeCycle
           receiver: email-notice
@@ -35,7 +35,7 @@ data:
           routes:
             - match:
                 severity: critical
-              repeat_interval: 1h
+              repeat_interval: 24h
         {{- if .Values.alertmanager.kagentInvestigate.enabled }}
         # Critical alerts also fan out to kagent for an LLM auto-investigation.
         # continue:true so the human email route below still fires. OFF by default: on
@@ -49,9 +49,16 @@ data:
           group_wait: 1m
           repeat_interval: 12h
         {{- end }}
+        # Woodpecker's build alerts are disabled (the operator, 2026-12-28: a failed build is no alert, it shows on its
+        # commit): the rules stay, and so do the alerts in Alertmanager's page; nothing is mailed. Taking this route out
+        # turns them on again.
+        - match_re:
+            alertname: WoodpeckerBuild(Failed|Killed)
+          receiver: 'null'
+        # a critical alert is mailed when it fires and once a day while it lasts (the operator, 2026-12-28: hourly was spam)
         - match:
             severity: critical
-          repeat_interval: 1h
+          repeat_interval: 24h
         - match:
             alertname: Watchdog
           receiver: 'null'
