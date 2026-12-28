@@ -222,8 +222,10 @@ spec:
     # finding, not a green board. Unit tests: helm/schnappy/tests/rules/masi-alerts.test.yaml.
     - name: {{ $ns }}-masi
       rules:
+        # The budget is one figure from masi's database, reported by every pod: one alert across the pods (by pod, each
+        # pod's alert was a group of its own, repeated on its own - two pods sent MasiBudgetMonth every half hour, 2026-12-28)
         - alert: MasiBudgetDay
-          expr: masi_llm_budget_used_ratio{job="schnappy-masi", namespace="{{ $ns }}", period="day"} > 0.8
+          expr: max by (job, namespace, period) (masi_llm_budget_used_ratio{job="schnappy-masi", namespace="{{ $ns }}", period="day"}) > 0.8
           for: 5m
           labels:
             severity: warning
@@ -232,7 +234,7 @@ spec:
             runbook_url: "https://runbooks.pmon.dev/MasiBudgetDay"
             summary: "masi has spent {{"{{"}} $value | humanizePercentage {{"}}"}} of today's LLM budget"
         - alert: MasiBudgetMonth
-          expr: masi_llm_budget_used_ratio{job="schnappy-masi", namespace="{{ $ns }}", period="month"} > 0.9
+          expr: max by (job, namespace, period) (masi_llm_budget_used_ratio{job="schnappy-masi", namespace="{{ $ns }}", period="month"}) > 0.9
           for: 5m
           labels:
             severity: critical
