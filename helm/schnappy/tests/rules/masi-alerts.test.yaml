@@ -11,9 +11,14 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'masi_llm_budget_used_ratio{job="schnappy-masi", namespace="schnappy-production", period="day"}'
+      # two pods report the same budget, as in production (each its own pod and scrape address): one alert each
+      - series: 'masi_llm_budget_used_ratio{job="schnappy-masi", namespace="schnappy-production", period="day", pod="masi-a", instance="10.0.0.1:15020"}'
         values: '0.5 0.5 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85'
-      - series: 'masi_llm_budget_used_ratio{job="schnappy-masi", namespace="schnappy-production", period="month"}'
+      - series: 'masi_llm_budget_used_ratio{job="schnappy-masi", namespace="schnappy-production", period="day", pod="masi-b", instance="10.0.0.2:15020"}'
+        values: '0.5 0.5 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.85'
+      - series: 'masi_llm_budget_used_ratio{job="schnappy-masi", namespace="schnappy-production", period="month", pod="masi-a", instance="10.0.0.1:15020"}'
+        values: '0.95x10'
+      - series: 'masi_llm_budget_used_ratio{job="schnappy-masi", namespace="schnappy-production", period="month", pod="masi-b", instance="10.0.0.2:15020"}'
         values: '0.95x10'
       - series: 'up{job="schnappy-masi", namespace="schnappy-production"}'
         values: '1x10'
