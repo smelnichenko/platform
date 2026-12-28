@@ -18,17 +18,23 @@ route() {  # the receivers an alert's labels reach - production's routing tree, 
 [ "$(route alertname=NodeDown severity=critical)" = email ] || fail "a critical alert is not the e-mail route's"
 [ "$(route alertname=DiskFilling severity=warning)" = email ] || fail "a warning is not the e-mail route's"
 [ "$(route alertname=Watchdog)" = null ] || fail "Watchdog is not silenced"
+# Woodpecker's build alerts disabled (the operator, 2026-12-28), whatever their severity; any other alert still mailed
+for n in WoodpeckerBuildFailed WoodpeckerBuildKilled; do
+  [ "$(route alertname=$n severity=warning)" = null ] || fail "$n is mailed"
+  [ "$(route alertname=$n severity=critical)" = null ] || fail "$n is mailed when critical"
+done
+[ "$(route alertname=WoodpeckerScrapeDown severity=warning)" = email ] || fail "WoodpeckerScrapeDown is no longer mailed"
 amtool check-config build/alertmanager/alertmanager-kagent.yml > /dev/null
 [ "$(amtool config routes test --config.file=build/alertmanager/alertmanager-kagent.yml alertname=UpgradeCycle kind=one-way-failed unit=u severity=critical notice=1 | tail -n 1)" = email-notice ] \
   || fail "with kagent's investigation on, the cycle's page goes to kagent too"
-# the notices' route and receiver as rendered: one mail a notice, a page hourly, never a resolved, the notice's subject
+# the notices' route and receiver as rendered: one mail a notice, a page daily, never a resolved, the notice's subject
 block() {  # the rendered lines from the one holding $1 up to the next matching the regex $2 (its next sibling)
   awk -v start="$1" -v stop="$2" 'index($0, start) && !n { n = 1; print; next } n { if ($0 ~ stop) exit; print }' "$cfg"
 }
 route_block=$(block "alertname: UpgradeCycle" '^    - ')
 echo "$route_block" | grep -q "group_by: \['alertname', 'kind', 'unit'\]" || fail "the notices are not grouped by kind and unit"
 echo "$route_block" | grep -q 'repeat_interval: 72h' || fail "a notice repeats before its life is over (72 h, under the 120 h kept)"
-echo "$route_block" | grep -A1 'severity: critical' | grep -q 'repeat_interval: 1h' || fail "the cycle's page is not hourly"
+echo "$route_block" | grep -A1 'severity: critical' | grep -q 'repeat_interval: 24h' || fail "the cycle's page is not daily"
 receiver=$(block "- name: email-notice" '^  - name: |^[a-z]')
 echo "$receiver" | grep -q 'send_resolved: false' || fail "the notices' receiver sends a resolved mail"
 echo "$receiver" | grep -qF "Subject: '[UpgradeCycle] {{ .CommonLabels.kind }}: {{ .CommonLabels.unit }}{{ with .CommonAnnotations.summary }} - {{ . }}{{ end }}'" \

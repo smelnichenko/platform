@@ -162,7 +162,8 @@ alertmanager:
   existingSecret: ""
   groupWait: 30s
   groupInterval: 5m
-  repeatInterval: 4h
+  # a firing alert is mailed again once a day at most (the operator, 2026-12-28: alert spam)
+  repeatInterval: 24h
   resources:
     requests: { memory: "128Mi", cpu: "25m" }
     limits: { memory: "256Mi", cpu: "200m" }
