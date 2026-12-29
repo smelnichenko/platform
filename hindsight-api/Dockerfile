@@ -9,7 +9,8 @@
 # The upstream image, by tag and digest (the multi-platform index; the same digest at ghcr.io/vectorize-io/hindsight-api).
 # Its user (hindsight, UID 1000), its command (/app/start-all.sh), its work directory and its environment are kept:
 # nothing below sets them anew but the user, said again so that the image's own last word on it is in this file.
-FROM images.hindsight.ai/hindsight-api:1.4.1@sha256:1725126377c91ae634eb2cdac6056f9344402780e89bbbc1b05b9df11b2b70fc AS hindsight
+# hindsight-api 1.4.1, by its digest alone (the index digest, the same on ghcr.io/vectorize-io)
+FROM images.hindsight.ai/hindsight-api@sha256:1725126377c91ae634eb2cdac6056f9344402780e89bbbc1b05b9df11b2b70fc AS hindsight
 
 # Claude Code 2.1.352, npm's `stable` tag on 2026-12-29 (`latest` was 2.1.358): the program itself, from the platform
 # package the npm package installs on linux x64 with glibc (@anthropic-ai/claude-code-linux-x64). No Node, no npm: the
