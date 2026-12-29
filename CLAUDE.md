@@ -19,7 +19,6 @@ The app, data and mesh charts deploy per environment (`schnappy-production`, `sc
 
 ```
 apt-cache/          # Dockerfile for apt-cacher-ng
-hindsight-api/      # Dockerfile for Hindsight's API with our pinned Claude Code (the agents' memory; deployed from infra)
 grafana/            # Grafana dashboard JSON provisioning
 kafka/              # Kafka topic init scripts
 keycloak-theme/     # Realm JSON templates
