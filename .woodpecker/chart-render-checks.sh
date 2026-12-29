@@ -1161,7 +1161,8 @@ got = [(d["metadata"]["name"], d["spec"].get("primaryUpdateMethod"), d["spec"].g
 if not cl or any(g[1:] != ("switchover", "unsupervised") for g in got):
     sys.exit("the CNPG Clusters' primaryUpdateMethod and primaryUpdateStrategy: %s (want switchover, unsupervised)" % got)
 PY_CNPG_UPDATES
-# PostgreSQL's policy exactly: the CNPG cluster the data chart makes, ALLOW, 5432 for the app services, the instances
+# PostgreSQL's policy exactly: the CNPG cluster the data chart makes, ALLOW, 5432 for the app services, agentmemory
+# (infra's own app in production, a client of this cluster), the instances
 # (replication) and the init-users Job's own ServiceAccount (read from its Job), 8000 (the operator's plaintext status
 # calls) from any source, in dry run until its shadow_denied has read 0 for a day. One more name or rule, a DENY or
 # the cluster renamed and it fails
@@ -1188,7 +1189,7 @@ need(bool(init_sa) and init_sa != "default", "the init-users Job runs as %r" % i
 need(any(d.get("kind") == "ServiceAccount" and d["metadata"]["name"] == init_sa for d in data),
      "the init-users ServiceAccount %s not rendered by the data chart" % init_sa)
 # CNPG's instances run as a ServiceAccount named as their cluster
-want = sorted(["cluster.local/ns/%s/sa/t-schnappy-%s" % (ns, w) for w in ("monitor", "admin", "chat", "chess", "masi")]
+want = sorted(["cluster.local/ns/%s/sa/t-schnappy-%s" % (ns, w) for w in ("monitor", "admin", "chat", "chess", "masi", "agentmemory")]
               + ["cluster.local/ns/%s/sa/%s" % (ns, cl), "cluster.local/ns/%s/sa/%s" % (ns, init_sa)])
 rules = spec.get("rules") or []
 need(len(rules) == 2, "two rules: %d" % len(rules))
