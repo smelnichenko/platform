@@ -39,6 +39,9 @@ spec:
               - cluster.local/ns/{{ $ns }}/sa/{{ $fn }}-chat
               - cluster.local/ns/{{ $ns }}/sa/{{ $fn }}-chess
               - cluster.local/ns/{{ $ns }}/sa/{{ $fn }}-masi
+              # agentmemory, the factory agents' memory: not this chart's app - its pod, its service account and its
+              # database's place in postgres.databases are infra's (clusters/production/agentmemory, production alone)
+              - cluster.local/ns/{{ $ns }}/sa/{{ $fn }}-agentmemory
               - cluster.local/ns/{{ $ns }}/sa/{{ $fn }}-postgres
               - cluster.local/ns/{{ $ns }}/sa/{{ $fn }}-postgres-init-users
       to:
