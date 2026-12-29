@@ -36,6 +36,7 @@ platform/
   kafka/                     # Kafka topic init
   scylla/                    # ScyllaDB schema init
   apt-cache/                 # apt-cacher-ng image
+  hindsight-api/             # Hindsight's API image with our pinned Claude Code
   keycloak-theme/            # Keycloak login/account theme assets
 ```
 
