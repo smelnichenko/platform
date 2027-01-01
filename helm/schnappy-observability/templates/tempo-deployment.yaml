@@ -92,6 +92,15 @@ spec:
               drop:
                 - ALL
             readOnlyRootFilesystem: true
+          # Tempo is ready only once its first poll of the block list is done: 87 s and 104 s for 72,000 blocks after ten's
+          # reboot of 2027-01-01, while the liveness probe below killed it after ~60 s - a restart loop (103 restarts,
+          # KubePodCrashLooping). The startup probe gives the first poll 5 minutes; liveness and readiness begin after it.
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: 3200
+            periodSeconds: 10
+            failureThreshold: 30
           livenessProbe:
             httpGet:
               path: /ready
