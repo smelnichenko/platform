@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Every chart's hook-templates ConfigMap hashes what each of its sync hooks runs, and only that (chart-render-checks.sh
 runs this). A hook's key hashes its template and the templates of the ConfigMaps it mounts that the chart renders (a
-ClickHouse schema in another ConfigMap changed alone never re-ran clickhouse-init - the s3gw bug's class). Checked, per
-chart, by changing its copy:
+ClickHouse schema in another ConfigMap, changed alone, re-runs clickhouse-init). Checked, per chart, by changing its
+copy:
   - every ConfigMap a sync hook mounts that the chart renders is among its key's templates;
   - a comment in any template a key hashes moves no hash (a k6 comment would run the smoke test against production);
   - an object added to a template moves exactly the keys that hash that template, each to a new hash.

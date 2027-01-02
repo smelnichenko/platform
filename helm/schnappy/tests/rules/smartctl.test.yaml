@@ -1,6 +1,6 @@
 # promtool unit tests for SmartctlTemperatureHigh (schnappy-observability's infra-smartctl group; rendered by
 # .woodpecker/render-rules.sh with smartctl enabled). A drive over 70 °C for 15 minutes warns, naming it; at 70 °C
-# nothing; a reading of another temperature_type never counts. Labels as ten's smartctl_exporter 0.15.0 serves them.
+# nothing; a reading of another temperature_type never counts. Labels as ten's smartctl_exporter serves them.
 rule_files:
   - rendered-infra-rules.yaml
 

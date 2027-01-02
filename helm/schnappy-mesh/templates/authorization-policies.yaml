@@ -222,13 +222,10 @@ spec:
             paths: ["/api/internal/*"]
 {{- /*
   App HTTP :8080 — restrict ingress to the gateway, Prometheus, Hyperfoil, and
-  the specific legit in-mesh service callers. ENFORCING since 2026-06-22: the
-  caller list was validated against ~a day of prod traffic in dry-run — every
-  actual caller carried an allow-listed mTLS principal and all four apps showed
-  zero shadow_denied — before the dry-run annotation was removed. Defense in
-  depth on top of the in-app JWT validation, which already rejects forged
-  tokens. (Prometheus scrapes via the sidecar :15020 merge, not :8080, so it is
-  unaffected.)
+  the specific legit in-mesh service callers. Enforcing: every caller carries
+  an allow-listed mTLS principal. Defense in depth on top of the in-app JWT
+  validation, which already rejects forged tokens. (Prometheus scrapes via the
+  sidecar :15020 merge, not :8080, so it is unaffected.)
 */}}
 {{- $httpCallers := dict "monitor" (list) "admin" (list "monitor" "chat" "chess" "masi") "chat" (list "admin") "chess" (list "admin") "masi" (list) }}
 ---

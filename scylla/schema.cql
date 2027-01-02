@@ -1,5 +1,5 @@
--- tablets off, as production's keyspace was made: ScyllaDB 2026.2 makes a new keyspace tablets by default, and
--- SimpleStrategy refuses tablets - it failed this statement even under IF NOT EXISTS (2026.1 takes it as well)
+-- tablets off, as production's keyspace: ScyllaDB makes a new keyspace tablets by default, and SimpleStrategy
+-- refuses tablets - this statement fails without it, even under IF NOT EXISTS
 CREATE KEYSPACE IF NOT EXISTS chat WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1}
   AND tablets = {'enabled': false};
 

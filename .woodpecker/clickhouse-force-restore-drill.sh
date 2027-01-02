@@ -2,7 +2,8 @@
 # The runbook's way back for a table ClickHouse refuses at its start (LogIngestStopped.md, Broken parts), drilled on the
 # chart's ClickHouse and config, on a test MergeTree table: more empty broken parts than the limit (100) and the table
 # does not load; the force_restore_data flag and one more start load it - its whole parts kept, the broken ones moved to
-# detached/ - and ClickHouse removes the flag. Covers 0 B broken parts only (the byte guard never reached). ten's hard reset of 2026-12-03 left 184 such parts (0 B each: the inserts in flight); the flag had never run here.
+# detached/ - and ClickHouse removes the flag. Covers 0 B broken parts only (the byte guard never reached): what a hard
+# reset leaves of the inserts in flight.
 set -eu
 chart=$(sed -n '/^clickhouse:/,/^[a-z]/s/^  image: *//p' helm/schnappy-observability/values.yaml)
 [ -n "${CI_STEP_IMAGE_CHECK:-}" ] && [ "$CI_STEP_IMAGE_CHECK" = "$chart" ] \

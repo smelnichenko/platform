@@ -2,14 +2,13 @@
 # The reports server's nginx as the chart renders it (reports-nginx-render.sh), in the chart's own nginx image (the
 # step's, checked against values.yaml): nginx -t takes it, and it serves against a fake object store on 127.0.0.1:9000 -
 # a directory's URL its index.html, asked of the store by its path exactly (no doubled slash), a file as it is, a bare
-# path redirected to its directory (the wave-patches review, 2026-11-28: a variable in proxy_pass with no resolver
-# failed each request, and ${uri} doubled the slash)
+# path redirected to its directory
 set -eu
 chart=$(sed -n '/^reports:/,/^[a-z]/s/^  image: *//p' helm/schnappy-observability/values.yaml)
 [ -n "${CI_STEP_IMAGE_CHECK:-}" ] && [ "$CI_STEP_IMAGE_CHECK" = "$chart" ] \
   || { echo "FAIL the step's image (${CI_STEP_IMAGE_CHECK:-unset}) is not the chart's reports nginx ($chart)"; exit 1; }
 # the nginx that runs is the chart's release line: CI_STEP_IMAGE_CHECK is a copy of the step's image, so the step's image
-# changed alone kept it green on another nginx (the wave-patches review, 2026-11-28) - the tag names a minor (1.27-alpine)
+# changed alone keeps it green on another nginx - the tag names a minor
 line=${chart#*:}; line=${line%%@*}; line=${line%%-*}
 running=$(nginx -v 2>&1)
 case "$running" in

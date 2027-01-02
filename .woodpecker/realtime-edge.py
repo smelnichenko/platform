@@ -1,7 +1,6 @@
 """Centrifugo's way in from outside, as rendered: its WebSocket path and nothing else. The admin UI, the server API and
 /metrics share its one port, so the gateway's route and the mesh's policy must each name the path; and a browser gets in at
-all (from 2026-04-25 to 2026-12-11 none did: the policy named a namespace no gateway runs in, and Centrifugo had no
-allowed origin).
+all: the policy names the namespace the gateway runs in, and Centrifugo allows the app's origin.
 
 usage: realtime-edge.py <the centrifugo AuthorizationPolicy, from its name on> <the schnappy-realtime render>
   exit 1, each fault said

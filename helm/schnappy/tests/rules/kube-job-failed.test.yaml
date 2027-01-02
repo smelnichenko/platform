@@ -57,9 +57,9 @@ tests:
               summary: "Job schnappy-test/k6-smoke failed"
               description: "A Job exhausted its retries without completing. Check the job's pod logs."
 
-  # kube-state-metrics rolled out (old and new pod scraped at once, 2026-10-15): every series twice, by instance.
-  # The matches need their one side unique - the rule evaluated with an error ("found duplicate series") and
-  # said nothing; the history still silent, the live failure still alerting, once per instance
+  # kube-state-metrics rolling out (old and new pod scraped at once): every series twice, by instance.
+  # The matches need their one side unique - without it the rule evaluates with an error ("found duplicate
+  # series") and says nothing; the history silent, the live failure alerting, once per instance
   - interval: 1m
     input_series:
       - series: 'kube_job_status_failed{namespace="kube-system", job_name="etcd-backup-100", reason="DeadlineExceeded", instance="10.42.0.30:8080"}'

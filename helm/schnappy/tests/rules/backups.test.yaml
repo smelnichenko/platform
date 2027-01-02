@@ -29,8 +29,8 @@ tests:
         values: '0x120'
       - series: 'cnpg_cluster_condition{namespace="p", cluster="failed", type="LastBackupSucceeded", reason="LastBackupFailed"}'
         values: '0x120'
-      # a backup running (CNPG sets the condition False, reason BackupStarted, until it ends - every hour, 2026-10-15:
-      # pending at each one): never this alert; one that never ends is PostgresBackupStuck's
+      # a backup running (CNPG sets the condition False, reason BackupStarted, until it ends): never this alert; one
+      # that never ends is PostgresBackupStuck's
       - series: 'cnpg_cluster_condition{namespace="p", cluster="running", type="LastBackupSucceeded", reason="BackupStarted"}'
         values: '0x120'
       - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="running", object_store="running-objectstore", server_name="running-pg18"}'
@@ -103,8 +103,8 @@ tests:
             exp_annotations:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupsUnwatched"
               summary: "No CNPG Cluster's status or backup store scraped - Postgres' backups and archiving are watched by nothing"
-  # a backup that never ends (its status lost: an API server restart during it, 2026-10-15) - stuck after 3 h; one that
-  # runs 2 h and ends, and a failed one, never
+  # a backup that never ends (its status lost: an API server restart during it) - stuck after 3 h; one that runs 2 h
+  # and ends, and a failed one, never
   - interval: 1m
     input_series:
       - series: 'cnpg_cluster_condition{namespace="p", cluster="stuck", type="LastBackupSucceeded", reason="BackupStarted"}'
@@ -161,8 +161,7 @@ tests:
       # an ObjectStore no Cluster archives into (a recovery's, or one left behind): its stale record alerts nothing
       - series: 'barmancloud_objectstore_last_successful_backup_timestamp_seconds{namespace="p", object_store="orphan-objectstore", server_name="orphan-pg18"}'
         values: '0x1800'
-      # no store, archiving "succeeding" all the same (CNPG 1.30's condition with nothing to archive to - production's
-      # test environment, 2026-10-14): never this alert
+      # no store, archiving "succeeding" all the same (CNPG's condition with nothing to archive to): never this alert
       - series: 'cnpg_cluster_condition{namespace="t", cluster="test", type="ContinuousArchiving"}'
         values: '1x1800'
     alert_rule_test:
@@ -213,8 +212,8 @@ tests:
       # Manager restarted: the task's runs counted from 0, no last success since
       - series: 'scylla_manager_scheduler_run_total{cluster="c", task="new", type="backup", status="DONE"}'
         values: '0x1800'
-      # a deleted task (its cluster's too): Manager still exports its counters at 0 - and a last success it kept (production,
-      # 2026-10-14): neither alerts
+      # a deleted task (its cluster's too): Manager still exports its counters at 0 - and a last success it kept:
+      # neither alerts
       - series: 'scylla_manager_scheduler_run_total{cluster="gone", task="deleted", type="backup", status="DONE"}'
         values: '0x1800'
       - series: 'scylla_manager_scheduler_last_success{cluster="gone", task="deleted-old", type="backup"}'
@@ -297,7 +296,7 @@ tests:
               runbook_url: "https://runbooks.pmon.dev/ScyllaBackupsUnwatched"
               summary: "No Scylla Manager backup task listed - Scylla's backups are watched by nothing"
   # kube-state-metrics rolled (a new pod: new series, its pod and instance) while a backup ran: the 3 h counted across
-  # the roll - counted per series, it began again at 100 m and nothing fired at 4 h
+  # the roll - counted per series, it would begin again at 100 m and nothing fire at 4 h
   - interval: 1m
     input_series:
       - series: 'cnpg_cluster_condition{namespace="p", cluster="roll", type="LastBackupSucceeded", reason="BackupStarted", pod="ksm-a", instance="10.0.0.1:8080"}'
@@ -328,7 +327,7 @@ tests:
               runbook_url: "https://runbooks.pmon.dev/PostgresBackupNeverSucceeded"
               summary: "Postgres p/never has a backup store but no successful backup"
   # kube-state-metrics rolled inside PostgresBackupMissed's pending hour (at 26 h 30 m; the last backup at day 0): the
-  # hour counted across the roll - per series, it began again at 26 h 31 m and nothing fired at 27 h 30 m
+  # hour counted across the roll - per series, it would begin again at 26 h 31 m and nothing fire at 27 h 30 m
   - interval: 1m
     input_series:
       - series: 'cnpg_cluster_backup_store_info{namespace="p", cluster="rolled", object_store="rolled-objectstore", server_name="rolled-pg18", pod="ksm-a", instance="10.0.0.1:8080"}'

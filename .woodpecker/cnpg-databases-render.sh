@@ -1,8 +1,7 @@
 #!/bin/sh
 # A service database's extensions as schnappy-data renders them: an entry with extensions and its owner is a CNPG
 # Database keeping them present (retain: never dropped with the resource); one without extensions renders none; one
-# with extensions but no owner is refused - CNPG would ALTER the database to whatever owner it is given. masi's pgvector
-# was created by hand in production and missing in test (masi crash-looped three days, 2026-10-24..27).
+# with extensions but no owner is refused - CNPG would ALTER the database to whatever owner it is given.
 set -eu
 base="--namespace schnappy-test --set postgres.password=test --set cnpg.enabled=true"
 fails=0

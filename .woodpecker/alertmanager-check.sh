@@ -3,7 +3,7 @@
 # route names and none defines, an e-mail with no address: refused here, not by production's pod - which, recreated on
 # every config change, would crash-loop with no alert going out); each alert's route as production routes it; and the
 # upgrade cycle's notices through Alertmanager itself - one unit's page (critical) holds back no other unit's notice,
-# its own unit's warnings it does (the inhibit rule by unit: a page held every unit's veto back for a week, 2026-11-15).
+# its own unit's warnings it does (the inhibit rule by unit).
 set -eu
 cfg=build/alertmanager/alertmanager.yml
 amtool check-config "$cfg"
@@ -18,7 +18,7 @@ route() {  # the receivers an alert's labels reach - production's routing tree, 
 [ "$(route alertname=NodeDown severity=critical)" = email ] || fail "a critical alert is not the e-mail route's"
 [ "$(route alertname=DiskFilling severity=warning)" = email ] || fail "a warning is not the e-mail route's"
 [ "$(route alertname=Watchdog)" = null ] || fail "Watchdog is not silenced"
-# Woodpecker's build alerts disabled (the operator, 2026-12-28), whatever their severity; any other alert still mailed
+# Woodpecker's build alerts are mailed to nobody, whatever their severity; any other alert is mailed
 for n in WoodpeckerBuildFailed WoodpeckerBuildKilled; do
   [ "$(route alertname=$n severity=warning)" = null ] || fail "$n is mailed"
   [ "$(route alertname=$n severity=critical)" = null ] || fail "$n is mailed when critical"
@@ -75,7 +75,7 @@ chart_v=$(sed -n 's/^  image: prom\/alertmanager:v\([0-9][0-9.]*\)$/\1/p' helm/s
 run_v=$(alertmanager --version 2>&1 | sed -n 's/^alertmanager, version \([0-9][0-9.]*\) .*/\1/p')
 [ -n "$chart_v" ] && [ "$run_v" = "$chart_v" ] || fail "the Alertmanager running is ${run_v:-unread}, not the chart's ${chart_v:-unread}"
 # the mail itself: the e-mail receivers set "to" alone - the global block's smarthost, sender, login and TLS are merged
-# into each (0.35 changed that merge). The rendered config as production gets it, but for where its global block points:
+# into each. The rendered config as production gets it, but for where its global block points:
 # the CI's mail sink (the mailpit service - STARTTLS on a certificate of its own, made at its start, this login alone) and that
 # certificate taken unverified (a global smtp_tls_config, merged too); the login and required TLS left as they are. A
 # critical alert must arrive there through the e-mail route, from the global sender, to the alert address

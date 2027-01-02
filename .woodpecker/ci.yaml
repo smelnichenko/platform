@@ -1,12 +1,11 @@
 # CI: Lint Helm chart on push
 
-# Every PUSH runs it, a branch's and main's; no pull request does (2026-11-24). A change is built on its
-# branch (a change of ours on its way, a Renovate unit) and its pull request opened to merge a head already
-# green - one run per push, never two on the same sha (pull_request beside push ran both). A red branch
-# shows on its commit and pages nobody: WoodpeckerBuildFailed counts failed pipelines on main alone, and a
-# branch push's pipeline carries its own branch (a pull request's carried main, so every red PR paged).
-# The merge commit on main runs it again: two branches each green apart can still break main together,
-# and Argo applies main to the live cluster, so the tree that actually lands is checked here.
+# Every push runs it, a branch's and main's; no pull request does. A change is built on its branch and its
+# pull request opened to merge a head already green - one run per push, never two on the same sha. A red
+# branch shows on its commit and pages nobody: WoodpeckerBuildFailed counts failed pipelines on main alone,
+# and a branch push's pipeline carries its own branch. The merge commit on main runs it again: two branches
+# each green apart can still break main together, and Argo applies main to the live cluster, so the tree
+# that actually lands is checked here.
 when:
   - event: push
 
@@ -35,8 +34,8 @@ steps:
       - helm lint helm/schnappy-mesh/
       # Lint renders defaults, where the gateway routes and the LAN-only policy are off.
       - sh .woodpecker/chart-render-checks.sh
-      # the render checks' own checkers (mesh-selectors.py, velero-volumes.py) against fixtures: today's charts are right, a
-      # checker broken to pass everything would stay green on them alone
+      # the render checks' own checkers (mesh-selectors.py, velero-volumes.py) against fixtures: the charts pass them,
+      # so a checker broken to pass everything would stay green on the charts alone
       - sh .woodpecker/mesh-checkers-test.sh
       # Hyperfoil's run scripts: each failure (Hyperfoil's, no report, the upload's) fails the job
       - sh .woodpecker/hyperfoil-run-test.sh
@@ -44,7 +43,7 @@ steps:
       - sh .woodpecker/s3gw-bucket-owner-test.sh
       # the sonarqube setup hook's script, as rendered, against a stub SonarQube and Vault
       - sh .woodpecker/sonarqube-setup-script-test.sh
-      # the Scylla schema, gateway patch and preview cleanup hooks' scripts, as rendered, against stub tools
+      # the Scylla schema and preview cleanup hooks' scripts, as rendered, against stub tools
       - sh .woodpecker/hook-scripts-test.sh
       # ClickHouse's backup: the prune's script against a stub rclone (the newest complete ones kept, a listing failing
       # removes nothing), the server's backup config as rendered
@@ -112,9 +111,9 @@ steps:
 
   # fluent-bit's config as production renders it, run by the chart's fluent-bit over container log files named as the
   # kubelet names them, against a stub of ClickHouse: Exclude_Path leaves out ClickHouse's and fluent-bit's own pods'
-  # files and nothing else (2026-12-03 their flood evicted every pod's logs), one insert carries several files' lines,
-  # inserts asynchronous and waited, and the buffer's metrics served under the name the alerts read (the script says
-  # more). The -debug build: the plain image has no shell. ~12 s
+  # files and nothing else, one insert carries several files' lines, inserts asynchronous and waited, and the buffer's
+  # metrics served under the name the alerts read (the script says more). The -debug build: the plain image has no
+  # shell. ~12 s
   - name: fluentbit-config-render
     image: alpine/helm:latest
     commands:
@@ -139,7 +138,6 @@ steps:
 
   # the reports server's nginx: its config as the chart renders it (a store's name to resolve), then taken (nginx -t) and
   # served against a fake object store in the chart's own nginx image - a directory's URL its index.html by its exact path
-  # (the wave-patches review, 2026-11-28: ${uri} doubled the slash)
   - name: reports-nginx-render
     image: alpine/helm:latest
     commands:
@@ -162,7 +160,7 @@ steps:
 
   # the backups' prune (files/backup-prune.sh) with the real rclone in the charts' rcloneImage (the step's image held to both
   # values files): its delete path runs only past KEEP backups, which the copy never holds - exercised here, not first on
-  # production's night 8 (the wave-patches review, 2026-11-28; the script says what it seeds)
+  # production's night 8 (the script says what it seeds)
   - name: backup-prune-rclone
     image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     environment:
@@ -188,9 +186,9 @@ steps:
 
   # Alert rules are code: promtool checks the syntax and runs the unit tests under
   # helm/schnappy/tests/rules/ against the rules rendered as production sees them, in the
-  # Prometheus version the cluster runs (kube-prometheus-stack's, infra's argocd/apps/prometheus.yaml: v3.17.0-distroless
-  # with chart 96.9.4, 2026-12-26) - this image the same version's plain tag (the step needs sh); move it with the cluster's
-  # (promtool-version, below, fails the two apart).
+  # Prometheus version the cluster runs (kube-prometheus-stack's, infra's argocd/apps/prometheus.yaml) - this image the
+  # same version's plain tag (the step needs sh); move it with the cluster's (promtool-version, below, fails the two
+  # apart).
   - name: render-rules
     image: alpine/helm:latest
     commands:
@@ -249,7 +247,7 @@ steps:
   # The init-users hook script against a real Postgres: what "Succeeded" must
   # mean (roles, ownership, quoted passwords, idempotent rotation, abort on a
   # missing secret or an SQL error). A stub psql cannot see that -c strings are
-  # not variable-interpolated; this did.
+  # not variable-interpolated; a real one does.
   - name: init-users-script
     image: postgres:18-alpine
     environment:
@@ -268,9 +266,8 @@ steps:
   - name: sonar
     image: git.pmon.dev/schnappy/sonar-scanner:latest
     commands:
-      # A branch analyses into its OWN project (schnappy-platform-pr): SonarQube CE has no branch analysis, and one
-      # project for both judged a change by main's new code (one issue on main failed every PR - Renovate's units
-      # too) and showed whoever pushed last (2026-11-16, as masi since 2026-09-20). Main keeps waiting for its gate.
+      # A branch analyses into its own project (schnappy-platform-pr): SonarQube CE has no branch analysis, and one
+      # project for both would judge a change by main's new code and show whoever pushed last. Main waits for its gate.
       # A missing token fails the gate: one that skips itself green is a gate nobody enforces.
       - '[ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_HOST_URL" ] || { echo "SONAR_TOKEN or SONAR_HOST_URL is missing: the quality gate cannot be checked"; exit 1; }'
       - |

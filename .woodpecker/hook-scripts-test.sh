@@ -1,9 +1,9 @@
 #!/bin/sh
 # Runs two hook scripts as rendered (.ci-out/{scylla-schema,preview-cleanup}.sh, written by
 # chart-render-checks.sh) against stub cqlsh and kubectl, per scenario. What each must guarantee: a failed or
-# timed-out call fails the hook - before set -e they ran on to "done" and reported success. The Scylla schema takes a
-# column that exists already as done, nothing else; preview cleanup tells a "no"
-# from can-i (skipped, said) from a failure of the check, the list or a delete. Each run its own limit.
+# timed-out call fails the hook, never running on to "done". The Scylla schema takes a column that exists already as
+# done, nothing else; preview cleanup tells a "no" from can-i (skipped, said) from a failure of the check, the list or
+# a delete. Each run its own limit.
 set -u
 for s in scylla-schema preview-cleanup; do
   [ -s ".ci-out/$s.sh" ] || { echo "hook scripts test: FAIL: .ci-out/$s.sh missing (run chart-render-checks.sh)" >&2; exit 1; }
@@ -78,8 +78,8 @@ for sc in can-i-errors list-fails delete-fails; do
   [ "$rc" != 0 ] && [ "$rc" != 124 ] || fail "preview cleanup, $sc: exited $rc - a failure read as nothing to do"
   ! out preview-cleanup $sc | grep -q "preview cleanup done" || fail "preview cleanup, $sc: said done"
 done
-# no Keycloak step (2026-12-03): nothing makes a preview-pr-N client, and BusyBox wget's missing --method=DELETE could
-# only have failed the PreDelete hook - and with it the preview's deletion
+# no Keycloak step: nothing makes a preview-pr-N client, and BusyBox wget has no --method=DELETE - the call could only
+# fail the PreDelete hook, and with it the preview's deletion
 ! grep -qiE 'keycloak|wget' .ci-out/preview-cleanup.sh || fail "the preview cleanup script still calls Keycloak or wget"
 
 echo "hook scripts test: OK"

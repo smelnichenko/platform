@@ -14,8 +14,8 @@
 # EXTRA_LINE=<text> adds a line that is no message after a read's first.
 # MAKE_RESTORING=<file> makes a read create that file (a restore's ConfigMap appearing while the dump reads);
 # NO_RETENTION=<topic> leaves a topic's retention.ms out of kafka-configs' answer.
-# Every call is logged to $1/calls. The consumer's deprecated --consumer-property prints its notice on stdout, as Kafka
-# 4.3.1's does.
+# Every call is logged to $1/calls. The consumer's deprecated --consumer-property prints its notice on stdout, as
+# Kafka's does.
 set -eu
 W=$1
 mkdir -p "$W/bin" "$W/k/members"
@@ -66,8 +66,7 @@ cat > "$W/bin/kafka-console-consumer.sh" << 'S'
 #!/bin/sh
 . "$W/bin/common.sh"; log "$@"
 t=""; p=""; o=""; n=""; reset=""
-# Kafka 4.3.1's notice for the deprecated spelling, on stdout before the messages (as measured); either spelling sets
-# the reset policy
+# Kafka's notice for the deprecated spelling, on stdout before the messages; either spelling sets the reset policy
 while [ $# -gt 0 ]; do case "$1" in --topic) t=$2; shift ;; --partition) p=$2; shift ;; --offset) o=$2; shift ;; --max-messages) n=$2; shift ;;
   --command-property) case "$2" in auto.offset.reset=*) reset=${2#auto.offset.reset=} ;; esac; shift ;;
   --consumer-property) echo "Option --consumer-property is deprecated and will be removed in a future version. Use --command-property instead."

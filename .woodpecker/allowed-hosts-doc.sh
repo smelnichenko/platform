@@ -1,7 +1,7 @@
 #!/bin/sh
 # masi's allow-list and its documentation in one step: every host of masiService.http.allowedHosts (helm/schnappy/values.yaml)
 # has a row in docs/masi-allowed-hosts.md, and every row there is a host of the list. A host added or removed on one side
-# only fails here - the table is how a host's reason is kept (2026-11-12: 42 hosts, none written down).
+# only fails here - the table is how a host's reason is kept.
 # Usage: sh .woodpecker/allowed-hosts-doc.sh [values.yaml] [doc.md]
 set -eu
 values=${1:-helm/schnappy/values.yaml}

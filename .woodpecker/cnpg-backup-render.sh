@@ -1,10 +1,9 @@
 #!/bin/sh
 # The CNPG backups as schnappy-data renders them for production: the ScheduledBackup runs once a day - CNPG's schedule
-# has a seconds field first, so the 5-field "30 1 * * *" ran at second 30 of minute 1 of EVERY hour (production: an
-# hourly base backup from 2026-04 to 2026-10, thousands of them) - and the store keeps a bounded window. Every cluster
-# backs up through the Barman Cloud plugin (CNPG-I; CloudNativePG's in-tree barmanObjectStore is removed in 1.32): its
-# ObjectStore (<cluster>-objectstore: the store, its keys, retention, the plugin's sidecar), its plugins entry (that
-# ObjectStore and the archive's name), the ScheduledBackup's plugin method, a recovery's external cluster through it.
+# has a seconds field first, so a 5-field "30 1 * * *" runs at second 30 of minute 1 of EVERY hour - and the store
+# keeps a bounded window. Every cluster backs up through the Barman Cloud plugin (CNPG-I): its ObjectStore
+# (<cluster>-objectstore: the store, its keys, retention, the plugin's sidecar), its plugins entry (that ObjectStore
+# and the archive's name), the ScheduledBackup's plugin method, a recovery's external cluster through it.
 set -eu
 out=$(helm template t helm/schnappy-data/ --namespace schnappy-production --set postgres.password=test \
   --set cnpg.enabled=true --set cnpg.backup=true --set cnpg.backupEndpoint=http://store:9000 \
@@ -21,8 +20,8 @@ block() { printf '%s\n' "$1" | awk -v start="$2" '
   $0 == start { on = 1; match($0, /^ */); ind = RLENGTH; printf "%s;", $0 }'; }
 lines() { for l in "$@"; do printf '%s;' "$l"; done; }
 # the plugin's shape in a render with backups on: $1 the render, $2 whose, $3 the cluster, $4 the store's Secret, $5 the
-# archive's name. The ObjectStore's configuration is the in-tree barmanObjectStore's without its serverName (the plugin's
-# CRD refuses one: the Cluster's plugin parameters name the archive) - WAL and data gzip, as they were
+# archive's name. The ObjectStore's configuration carries no serverName (the plugin's CRD refuses one: the Cluster's
+# plugin parameters name the archive) - WAL and data gzip
 plugin_backup() {
   check "$2: the Cluster archives through the Barman Cloud plugin - its entry names the ObjectStore and the archive" \
     "$(block "$(doc "$1" Cluster)" '  plugins:')" \
@@ -82,7 +81,7 @@ schedule=$(printf '%s\n' "$out" | awk '/^kind: ScheduledBackup/ { s = 1 } s && /
 check "the ScheduledBackup's schedule has CNPG's six fields" "$(echo "$schedule" | awk '{ print NF }')" 6
 check "once a day: second, minute and hour fixed, every day of every month" \
   "$(echo "$schedule" | awk '{ print ($1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 $5 $6 == "***") }')" 1
-# SonarQube's own CNPG cluster (schnappy-sonarqube, 2026-11-17) the same: once a day, a bounded window - and its backups
+# SonarQube's own CNPG cluster (schnappy-sonarqube) the same: once a day, a bounded window - and its backups
 # under a name of their own in the store (CNPG archives only into an empty one; production's is never shared)
 sq=$(helm template t helm/schnappy-sonarqube/ --namespace schnappy-infra --set sonarqube.enabled=true --set sonarqube.existingSecret=sq --set vault.secretsEnabled=true \
   --set sonarqube.cnpg.backup=true --set sonarqube.cnpg.backupEndpoint=http://store:9000 \
@@ -105,8 +104,7 @@ check "SonarQube's backups without a server name: refused" \
 check "SonarQube at replicas 0: its Deployment at 0, no setup Job" \
   "$(sqr --set sonarqube.replicas=0 | awk '/^kind: Deployment/ { d = 1 } d && /^  replicas:/ { print $2; d = 0 }') $(sqr --set sonarqube.replicas=0 | grep -c '^kind: Job$')" "0 0"
 check "  at 1: the setup Job there" "$(sqr | grep -c '^kind: Job$')" 1
-# its one database the CNPG cluster, made with SonarQube (the old StatefulSet removed 2026-12-03): without Vault (its
-# owner's password) refused
+# its one database the CNPG cluster, made with SonarQube: without Vault (its owner's password) refused
 check "SonarQube without Vault: refused (its database's owner secret is Vault's)" \
   "$(sqr --set vault.secretsEnabled=false | grep -c 'execution error.*sonarqube needs vault.secretsEnabled')" 1
 check "  and SonarQube's JDBC URL CNPG's read-write service" \
@@ -120,8 +118,8 @@ check "recovery: from barman (backup-source, the old name), the new name archive
 recovery_source "  the old name's archive through the plugin and the cluster's ObjectStore" t-schnappy-sonarqube-pg s1 "$sqrb"
 check "  4 WAL files fetched at a time (the ObjectStore's, while recovery is on)" "$(block "$(doc "$sqrb" ObjectStore)" '    wal:')" \
   "$(lines '    wal:' '      compression: gzip' '      maxParallel: 4')"
-# the review's (2026-11-17): a recovery is SonarQube's database, owner and Vault's password, and reaches the store
-# without backups on; the cluster's own component; Argo never deletes it
+# a recovery is SonarQube's database, owner and Vault's password, and reaches the store without backups on; the
+# cluster's own component; Argo never deletes it
 rec=$(sqr --set sonarqube.cnpg.recovery=true --set sonarqube.cnpg.recoveryServerName=s1)
 # (bootstrap.recovery's block alone: it ends at the spec's next key - the external cluster's plugin has a name: too)
 check "recovery: database sonarqube, owner sonarqube, the -owner secret (no app role beside it)" \
@@ -138,8 +136,8 @@ recovery_source "  the archive s1's through the plugin and the cluster's ObjectS
 check "the cluster's component its own (never SonarQube's); Argo never prunes or deletes it" \
   "$(printf '%s\n' "$sq" | awk '/^kind: Cluster/ { c = 1 } /^---/ { c = 0 } c && /app.kubernetes.io\/component:|sync-options:/ { gsub(/^ +/, ""); printf "%s;", $0 }')" \
   "app.kubernetes.io/component: sonarqube-pg;argocd.argoproj.io/sync-options: Prune=false,Delete=false;"
-# Grafana's own CNPG cluster (schnappy-observability, 2026-11-17): once a day, a bounded window, its first backup at
-# once; its name in the store its own; Grafana's own network policy never selecting its pods
+# Grafana's own CNPG cluster (schnappy-observability): once a day, a bounded window, its first backup at once; its
+# name in the store its own; Grafana's own network policy never selecting its pods
 gfr() { helm template t helm/schnappy-observability/ --namespace schnappy-infra --set grafana.enabled=true --set grafana.existingSecret=gf --set vault.secretsEnabled=true \
   --set grafana.cnpg.enabled=true --set grafana.cnpg.backupEndpoint=http://store:9000 "$@" 2>&1; }
 gf=$(gfr --set grafana.cnpg.backup=true --set grafana.cnpg.backupServerName=schnappy-grafana-pg18)
@@ -162,8 +160,8 @@ check "  on sqlite (the default): no GF_DATABASE_ setting at all" "$(gfr | grep 
 check "Grafana's cluster's labels: never Grafana's component (its network policy would select the database's pods)" \
   "$(printf '%s\n' "$gf" | awk '/^kind: Cluster/ { c = 1 } c && /app.kubernetes.io\/component:/ { print $2; exit }')" grafana-postgres
 check "  Argo never prunes or deletes it" "$(printf '%s\n' "$gf" | awk '/^kind: Cluster/ { c = 1 } /^---/ { c = 0 } c && /sync-options:/ { print $2 }')" Prune=false,Delete=false
-# the review's (2026-11-17): Grafana's probes outlive a migration and a Postgres restart; its connections under the
-# mesh's idle cut; a recovery from its own backups (the store's keys and egress with backups off)
+# Grafana's probes outlive a migration and a Postgres restart; its connections under the mesh's idle cut; a recovery
+# from its own backups (the store's keys and egress with backups off)
 gdep=$(gfr --set grafana.database=cnpg | awk '/^kind: Deployment/ { d = 0 } /name: t-schnappy-grafana$/ { d = 1 } d')
 check "Grafana: a startup probe (5 minutes), liveness the port alone, readiness /api/health; a 30-minute connection lifetime" \
   "$(printf '%s\n' "$gdep" | grep -A3 'startupProbe:' | grep -c 'path: /api/health') $(printf '%s\n' "$gdep" | grep -A1 'livenessProbe:' | grep -c tcpSocket) $(printf '%s\n' "$gdep" | grep -A1 'name: GF_DATABASE_CONN_MAX_LIFETIME' | grep -c '"1800"')" \

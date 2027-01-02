@@ -1,7 +1,7 @@
 # promtool unit tests for LogIngestStopped (schnappy-observability; rendered by .woodpecker/render-rules.sh, release
 # "t") and LogIngestPartlyRefused: fluent-bit's inserts into ClickHouse answered 2xx by none - the 10m rate at 0,
 # held 15m - fires LogIngestStopped: failures
-# alone (ClickHouse up but refusing, 2026-12-03) and the series gone (a stopped server, no sender) alike; 2xx beside
+# alone (ClickHouse up but refusing) and the series gone (a stopped server, no sender) alike; 2xx beside
 # failures, and a stop one evaluation short of the hold, do not. LogIngestRejected: any 4xx but 408/429 (never retried,
 # the chunk dropped) fires at once and holds 15m; a new series' first event too, judged series by series and across
 # a hole in the data.
@@ -284,7 +284,7 @@ tests:
         exp_alerts: []
 
   # an old 400 series through an 8-minute hole in the data (Prometheus down, 21m-28m): back after it, it is no new
-  # series - nothing (the bare count-unless-offset form fired here from 37m)
+  # series - nothing (a bare count-unless-offset form fires here from 37m)
   - interval: 1m
     input_series:
       - series: 'istio_requests_total{reporter="source", source_workload_namespace="schnappy-infra", source_workload="t-schnappy-fluentbit", destination_service_name="t-schnappy-clickhouse", response_code="200"}'

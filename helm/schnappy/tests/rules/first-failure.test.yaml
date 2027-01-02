@@ -1,9 +1,9 @@
 # promtool unit tests for WoodpeckerBuildFailed and ArgoCDAppSyncFailed (schnappy-observability; rendered by
 # .woodpecker/render-rules.sh). Both read failure counters that a restart empties: a failure after it creates its
-# series at 1, and increase() reads a series' first sample as no increase - the first red build or failed sync after a
-# Woodpecker or Argo CD restart went unalerted (Woodpecker's v3.19.0 restart, 2026-10-12). A series new within the
-# window counts as a failure; an old one that does not move stays quiet. A killed pipeline (cancel-previous) is no
-# failure: only a step failure beside a rise in its repo's failed pipelines ON MAIN pages - a red branch never does.
+# series at 1, and increase() reads a series' first sample as no increase - by it alone the first red build or failed
+# sync after a Woodpecker or Argo CD restart goes unalerted. A series new within the window counts as a failure; an old
+# one that does not move stays quiet. A killed pipeline (cancel-previous) is no failure: only a step failure beside a
+# rise in its repo's failed pipelines ON MAIN pages - a red branch never does.
 rule_files:
   - rendered-infra-rules.yaml
 
@@ -25,14 +25,14 @@ tests:
       - series: 'woodpecker_step_failures_total{repo="schnappy/chess", workflow="pitest", type="commands", step="backend-pitest"}'
         values: '_x20 1x40'
       # a KILLED pipeline (cancel-previous: the next push landed) - its clone step counted as a failure, its repo's count
-      # of failed pipelines unmoved: never pages (infra, 2026-11-21 13:00)
+      # of failed pipelines unmoved: never pages
       - series: 'woodpecker_step_failures_total{repo="schnappy/infra", workflow="ci", type="clone", step="git"}'
         values: '_x20 1x40'
       # a red ci on main of a GitOps repo: its step and its repo's failed pipelines both rise - pages
       - series: 'woodpecker_step_failures_total{repo="schnappy/ops", workflow="ci", type="commands", step="ansible-unit"}'
         values: '_x20 1x40'
-      # a red ci on a BRANCH of a GitOps repo (a change on its way, or a Renovate unit): its step rises and so does its
-      # repo's count of failed pipelines - on that branch, not on main: never pages (ops#51's istio unit, 2026-11-24)
+      # a red ci on a BRANCH of a GitOps repo (a change on its way, ours or Renovate's): its step rises and so does its
+      # repo's count of failed pipelines - on that branch, not on main: never pages
       - series: 'woodpecker_step_failures_total{repo="schnappy/platform", workflow="ci", type="commands", step="helm-lint"}'
         values: '_x20 1x40'
       - series: 'woodpecker_pipeline_count{repo="schnappy/platform", status="failure", branch="renovate/istio-1.32", pipeline="total"}'
@@ -87,7 +87,7 @@ tests:
 
   # A short step fails beside a long one in the same stage (ops: ansible-lint, 1.4 min, beside ansible-unit, 15 min):
   # the step counter rises at minute 20, the failed-pipeline count only when the workflow ends, minute 34. A real red
-  # main: pages once the pipeline ends (ops 2026-11-19 04:30 - a 10-minute memory never met its pipeline's end)
+  # main: pages once the pipeline ends
   - interval: 1m
     input_series:
       - series: 'woodpecker_step_failures_total{repo="schnappy/ops", workflow="ci", type="commands", step="ansible-lint"}'
@@ -111,7 +111,7 @@ tests:
               description: "The ci workflow on main of schnappy/ops ended in failure - cd or ci: nothing deploys from it until it is green; depcheck or pitest: the nightly check is red. Check ci.pmon.dev."
 
   # A Woodpecker restart at minute 10 (a new pod: both counters start over under a new instance); masi's first red cd 2
-  # min after it pages at once - its old failed-pipeline series (80) no longer holds the gate shut
+  # min after it pages at once - its old failed-pipeline series (80) does not hold the gate shut
   - interval: 1m
     input_series:
       - series: 'woodpecker_step_failures_total{repo="schnappy/masi", workflow="cd", type="commands", step="test", instance="a"}'
@@ -171,10 +171,9 @@ tests:
         alertname: WoodpeckerBuildKilled
         exp_alerts: []
 
-  # WoodpeckerBuildKilled and a red BRANCH (ops' wave-patches, 2026-11-25 07:29): its step fails at minute 20 and its
-  # pipeline ends as failure at 21 - on a branch, so its count's series is born then, and increase() reads a new series
-  # as no rise: the kill was "not replaced" and paged at 08:00. A series new within the window is a pipeline that ended:
-  # quiet. platform's ci run of main killed at 20 and nothing after: still pages.
+  # WoodpeckerBuildKilled and a red BRANCH: its step fails at minute 20 and its pipeline ends as failure at 21 - on a
+  # branch, so its count's series is born then, and increase() reads a new series as no rise. A series new within the
+  # window is a pipeline that ended: quiet. platform's ci run of main killed at 20 and nothing after: pages.
   - interval: 1m
     input_series:
       - series: 'woodpecker_step_failures_total{repo="schnappy/ops", workflow="ci", type="commands", step="ansible-unit"}'

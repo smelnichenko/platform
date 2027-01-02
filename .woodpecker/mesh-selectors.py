@@ -3,15 +3,14 @@ PeerAuthentication, RequestAuthentication (the gateway's JWT check - the apps tr
 WasmPlugin (spec.selector.matchLabels), Sidecar and EnvoyFilter (spec.workloadSelector.labels).
 
 A policy whose selector names labels no pod carries, or only pods without a sidecar, is enforced by nothing and still
-reads as a guard: 2026-11-18 found postgres (component=postgres - CNPG labels its pods component=database), Kafka
-(component=kafka, gone with Strimzi), Scylla (operator pods run without a sidecar) and five more. A render cannot see
-which components an environment enables, nor which namespace runs them, so the workloads are every chart's, rendered
-with everything on: a policy for a workload that runs only in another namespace (ClickHouse's, in production and test
-while ClickHouse runs in schnappy-infra) passes here - the live audit (pods selected, with a sidecar, per namespace)
-is what catches that.
+reads as a guard (CNPG labels its pods component=database; Scylla's operator pods run without a sidecar). A render
+cannot see which components an environment enables, nor which namespace runs them, so the workloads are every chart's,
+rendered with everything on: a policy for a workload that runs only in another namespace (ClickHouse's, in production
+and test while ClickHouse runs in schnappy-infra) passes here - a check of the live cluster (pods selected, with a
+sidecar, per namespace) is what sees that.
 
 A policy passes when any one pod it matches carries a proxy (one matching a proxied and a proxy-less pod in two
-charts passes). The operators' labels as production's pods carry them (2026-11-18).
+charts passes). The operators' labels as production's pods carry them.
 
 usage: mesh-selectors.py <mesh render> <workload render>...
   exit 3: a policy selects nothing that enforces it; 1: a render empty, or the mesh without one selecting object (a

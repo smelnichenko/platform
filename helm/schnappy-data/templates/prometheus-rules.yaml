@@ -59,7 +59,7 @@ spec:
         {{- end }}
 
     {{- /* Postgres' backup alerts are cluster-wide (schnappy-observability's infra-backups group): CNPG's Cluster
-    status through kube-state-metrics - the ones here matched postgres-backup Jobs, which CNPG never runs */}}
+    status through kube-state-metrics - CNPG runs no postgres-backup Job to alert on here */}}
 
     - name: {{ $ns }}-pvc
       rules:

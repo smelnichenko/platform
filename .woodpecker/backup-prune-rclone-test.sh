@@ -5,7 +5,6 @@
 # incomplete one purged, a fresh one kept, a name not the jobs' untouched; an empty store - rclone's "directory not
 # found" (exit 3, an assumption the stub test only writes down) - removes nothing and passes. The prune's delete path
 # runs only past KEEP backups, which the copy's store never holds: first exercised here, not on production's night 8
-# (the wave-patches review, 2026-11-28: rclone 1.71.2 -> 1.76.0)
 set -eu
 for v in helm/schnappy-observability/values.yaml helm/schnappy-data/values.yaml; do
   chart=$(sed -n 's/^ *rcloneImage: *//p' "$v")
@@ -13,7 +12,7 @@ for v in helm/schnappy-observability/values.yaml helm/schnappy-data/values.yaml;
     || { echo "FAIL the step's image (${CI_STEP_IMAGE_CHECK:-unset}) is not $v's rcloneImage ($chart)"; exit 1; }
 done
 # the rclone that runs is the chart's release: CI_STEP_IMAGE_CHECK is a copy of the step's image, so the step's image
-# changed alone kept it green on another rclone (the wave-patches review, 2026-11-28)
+# changed alone keeps it green on another rclone
 tag=${chart#*:}; tag=${tag%%@*}
 running=$(rclone version | head -1)
 [ "$running" = "rclone v$tag" ] || { echo "FAIL the rclone running ($running) is not the charts' rcloneImage's ($tag)"; exit 1; }

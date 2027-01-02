@@ -1,6 +1,6 @@
 #!/bin/sh
-# The render checks' own checkers against small fixtures (chart-render-checks only feeds them today's charts, which are
-# right - a checker broken to pass everything stayed green there): mesh-selectors.py names a policy for every selecting
+# The render checks' own checkers against small fixtures (chart-render-checks only feeds them the charts, which are
+# right - a checker broken to pass everything stays green there): mesh-selectors.py names a policy for every selecting
 # kind whose selector matches nothing or only proxy-less pods - a Deployment's, a CNPG cluster's, a Kafka resource's
 # merged with its pool's, a Scylla cluster's, a gateway's - and refuses an empty render; velero-volumes.py names an
 # annotation that names a volume its pod lacks - a Deployment's, a StatefulSet's claim template, a CronJob's, CNPG's

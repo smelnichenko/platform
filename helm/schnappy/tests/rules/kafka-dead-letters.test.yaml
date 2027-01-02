@@ -1,4 +1,4 @@
-# promtool unit tests for the apps' Kafka error handling (ops plan 127): kafka_dead_letters_total{topic} and
+# promtool unit tests for the apps' Kafka error handling: kafka_dead_letters_total{topic} and
 # kafka_dead_letters_refused_total{topic} - registered at 0 for each listener topic when the app starts - and Spring
 # Kafka's own spring_kafka_listener_seconds_count{name,result}.
 rule_files:
@@ -158,9 +158,9 @@ tests:
               runbook_url: https://runbooks.pmon.dev/UserEventOutboxStuck
               summary: "admin's user events are not going out to Kafka (unsent past 5 min, or its publisher stopped)"
 
-  # admin at 0 replicas on purpose (a store unit's write freeze, 2026-12-01 fired at 5 min): no heartbeat, quiet for the
-  # freeze; admin back at 1 and its publisher still not running: fires again after 5 min. Another deployment at 0 (chat)
-  # and another namespace's admin at 0 change nothing
+  # admin at 0 replicas on purpose (the write freeze): no heartbeat, quiet for the freeze; admin back at 1 and its
+  # publisher still not running: fires after 5 min. Another deployment at 0 (chat) and another namespace's admin at 0
+  # change nothing
   - interval: 1m
     input_series:
       - series: 'kube_deployment_spec_replicas{job="schnappy-kube-state-metrics", namespace="schnappy-production", deployment="t-schnappy-admin"}'

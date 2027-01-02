@@ -1,7 +1,7 @@
 # promtool unit tests for ten's automatic Debian upgrades (schnappy-observability's infra-auto-upgrades group; rendered
 # by .woodpecker/render-rules.sh). The stamps are the times of the last successful lists update and upgrade (before
 # the first, the set-up's): NodeAutoUpgradesFailing stays quiet while both move daily - the lists' stamp as old as its
-# randomised timer leaves it (27.2 h on 2026-11-25) - goes pending the minute the upgrade's turns 26 h old or the lists'
+# randomised timer leaves it (over 27 h) - goes pending the minute the upgrade's turns 26 h old or the lists'
 # 50 h and fires 10 min later, fires 10 min after neither is served at all, and reads only node_exporter's
 # job. NodeRebootPending fires 26 h after a reboot is first owed, a missed scrape bridged by its 10 min window, a longer
 # gap or a reboot starting the 26 h again, another job's series never.
@@ -50,8 +50,7 @@ tests:
               runbook_url: https://runbooks.pmon.dev/NodeAutoUpgradesFailing
               summary: "ten's automatic Debian upgrades have stalled - no lists update for 50 h or no upgrade for 26 h; its security updates are not being installed"
 
-  # the lists' stamp as the randomised timer leaves it, 27.2 h old (2026-11-25, nothing wrong) and older, the upgrade
-  # fresh: quiet - this paged at a 26 h window
+  # the lists' stamp as the randomised timer leaves it, 27.2 h old (nothing wrong) and older, the upgrade fresh: quiet
   - interval: 1m
     input_series:
       - series: 'apt_update_last_success_timestamp_seconds{job="node-exporter",instance="ten"}'

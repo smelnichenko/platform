@@ -1,6 +1,6 @@
 #!/bin/sh
 # Hyperfoil's load and stress run.sh, as the chart renders them, against stubs: the run's exit is Hyperfoil's, and a report
-# not written or not uploaded fails it too (the job's status is the run's: a failed run had read green, 2026-12-02). The
+# not written or not uploaded fails it too (the job's status is the run's). The
 # token is base64url as Keycloak's are (- and _ in its payload, after the sub and email): its decode's exit 1 is not the
 # run's under set -eu, and the sub and email it decoded are read; a step failing with no handler of its own (the
 # scenario file missing) ends the run before Hyperfoil starts.
@@ -43,8 +43,8 @@ for n in load stress; do
     [ "$rc" -eq "$want" ] && [ "$pub" -eq "$7" ] && [ "$tok" = 1 ] && r=PASS || { r=FAIL; fails=$((fails+1)); }
     echo "$r $n: hyperfoil rc=$1 report=$2 upload rc=$3 index rc=$4 listing rc=$5 -> exit $rc (want $want), index published $pub (want $7), the token's sub and email read $tok $(echo "$out" | grep ERROR | tr '\n' ' ')"
   done
-  # the scenario file missing: the run ends at its copy, non-zero, Hyperfoil never started (without set -e the run went
-  # on to Hyperfoil and its upload, and exited 0)
+  # the scenario file missing: the run ends at its copy, non-zero, Hyperfoil never started (without set -e the run goes
+  # on to Hyperfoil and its upload, and exits 0)
   rm -rf t; mkdir t; mv bench bench.off
   out=$(PATH="$T/bin:$PATH" HF_RC=0 HF_REPORT=1 COPY_RC=0 COPYTO_RC=0 LSF_RC=0 MINIO_USER=m MINIO_PASSWORD=p KEYCLOAK_URL=k \
         K6_CLIENT_SECRET=s MONITOR_URL=http://m CHAT_URL=http://c CHESS_URL=http://h REPORTS_URL=r REPORT_PREFIX=stress \

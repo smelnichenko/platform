@@ -1,11 +1,11 @@
 #!/bin/sh
 # ClickHouse started on the chart's config and users, in the image the chart runs (the step's image, checked against
 # the chart's): a config the server refuses fails here, not at production's next restart - a ttl setting beside a
-# system log's own engine stopped the server at its start (26.8, 2026-10-16). Then every system log it keeps has its
-# TTL (crash_log aside: a crash's record is kept) - with none they grew without end (52 GB on ten, 2026-10-16). And the
-# logs schema reaches the table already on ten, whose inserts from fluent-bit are on the disk when answered, and are
-# asynchronous (gathered with others into one part). Its metrics are served where the pod's annotations say, the
-# detached parts' count (ClickHouseDetachedParts') among them.
+# system log's own engine stops the server at its start. Then every system log it keeps has its TTL (crash_log aside:
+# a crash's record is kept) - with none they grow without end. And the logs schema reaches the table already on ten,
+# whose inserts from fluent-bit are on the disk when answered, and are asynchronous (gathered with others into one
+# part). Its metrics are served where the pod's annotations say, the detached parts' count (ClickHouseDetachedParts')
+# among them.
 set -eu
 chart=$(sed -n '/^clickhouse:/,/^[a-z]/s/^  image: *//p' helm/schnappy-observability/values.yaml)
 [ -n "${CI_STEP_IMAGE_CHECK:-}" ] && [ "$CI_STEP_IMAGE_CHECK" = "$chart" ] \
@@ -39,11 +39,11 @@ until q 'select 1' > /dev/null 2>&1; do
   sleep 1
 done
 # the server that answered is the chart's release (CI_STEP_IMAGE_CHECK is a copy of the step's image: the step's own
-# image: changed alone, it still read as the chart's)
+# image changed alone, it still reads as the chart's)
 running=$(q 'select version()')
 # the broken-parts limits (count 100, bytes 1 GiB) are ClickHouse's defaults for every table: a raise to load a table
 # after a crash is a one-off - flags/force_restore_data at a start (LogIngestStopped.md) - never left in the config
-# (2026-12-03's was) or in logs.podlogs' own settings (read after the schema runs, below)
+# or in logs.podlogs' own settings (read after the schema runs, below)
 limit_changed=$(q "select countIf(changed) from system.merge_tree_settings where name like 'max\\_suspicious\\_broken\\_parts%'" 2>&1) || true
 # the collection through its one user, a DESCRIBE with the structure given (no read, no network): backup answers - the
 # collection loaded and granted (a missing one is refused like an ungranted one); schnappy, Grafana's Editors' user, refused

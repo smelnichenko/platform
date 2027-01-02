@@ -1,10 +1,10 @@
-# Core application services chart (cache-bust 1)
+# Core application services chart
 nameOverride: schnappy
 
 # Per-PR preview env mode. When true, the chart emits the preview
 # HTTPRoute on `<ingress.host>` against the prod Istio gateway, and a
-# pre-delete Job that prunes per-PR shared-resource artifacts (Kafka
-# topics, Scylla keyspace, MinIO bucket, Keycloak client). Set
+# pre-delete Job that deletes the PR's Kafka topics on the shared
+# cluster (its Scylla keyspace is named for a manual cleanup). Set
 # per-Application by the schnappy-pr-envs ApplicationSet.
 previewMode: false
 previewNumber: ""
@@ -127,8 +127,6 @@ webhook:
   apiKey: ""
   existingSecret: ""
 
-# API Gateway
-
 # Admin / User Service
 admin:
   enabled: false
@@ -191,7 +189,7 @@ masiService:
   # A collector run's ceiling: the most a source's own deadlineSeconds may ask for. Unset keeps the code's 15 minutes.
   collect:
     maxDeadline: ""
-  # startup budget = failureThreshold × 10 s: a start on a busy node took 279 s (2026-09-28); 60 is 10 minutes
+  # startup budget = failureThreshold × 10 s: a start on a busy node takes minutes; 60 is 10 minutes
   startupProbe:
     failureThreshold: 60
   resources:
@@ -205,7 +203,7 @@ masiService:
   # approval, and the console usage report must split per service. existingSecret names the
   # Secret the ExternalSecret creates (key ANTHROPIC_API_KEY); empty = no AI env at all.
   ai:
-    # no enabled value: AI on/off is masi's web UI setting (operator 2026-12-14, off by default); a key here = masi may call
+    # no enabled value: AI on/off is masi's web UI setting (off by default); a key here = masi may call
     existingSecret: ""
     workspaceId: ""
     tuningModel: "claude-opus-5"
@@ -267,11 +265,11 @@ masiService:
     discordWebhook: ""
     # MasiCostRate fires above this hourly LLM spend (USD/h). Unset: the deployment's day budget (ai.dailyBudgetUsd) - a
     # whole day's money in one hour, which only a cap or the ledger failing allows. After each day's pause every purpose's
-    # share opens at once on the backlog, and up to 0.85 of the day can leave within the hour by design: a fixed 1 USD/h
-    # paged every night once December's day went to 4.00 (12-14 19:30 and 12-15 02:30, both that burst, the cap holding).
+    # share opens at once on the backlog, and up to 0.85 of the day can leave within the hour by design: a fixed rate
+    # under the day budget pages every night.
     costRateUsdPerHour: ""
   apply:
-    # Send an application on the operator's click (plan 103): a REVIEWED package, previewed, one mail to the contact the
+    # Send an application on the operator's click: a REVIEWED package, previewed, one mail to the contact the
     # job's own posting names - never on a schedule, never in bulk. Needs mail.enabled above (its server, secret and
     # egress); a non-production environment's deliverAllTo takes every send. Off until switched on per environment.
     enabled: false
@@ -293,7 +291,7 @@ masiService:
     matchAuto: false
     matchPerTick: 10
   census:
-    # The monthly board census (plan 109 PR 2b): every board each vendor hosts, from the newest Common Crawl index; each
+    # The monthly board census: every board each vendor hosts, from the newest Common Crawl index; each
     # one no row reads is read once by masi's reader for it, and one with postings connected to Estonia becomes a row.
     # One board at a time per vendor, 5 s apart; a ban stops that vendor for the month; Workable left out. Off until
     # switched on.
@@ -306,8 +304,7 @@ masiService:
     perTick: 5
     contactPictures:
       # Collect contacts' pictures in the background from Gravatar, unavatar.io, the company's own site, LinkedIn and
-      # a web image search by name. On in production from 2026-11-02 (operator); perTick contacts every tick, a contact
-      # revisited after the revisit period. perTick and tick are deliberately unchanged when it was switched on.
+      # a web image search by name: perTick contacts every tick, a contact revisited after the revisit period.
       enabled: true
       perTick: 5
       tick: 10m
@@ -321,12 +318,10 @@ masiService:
       nameSearch: false
       nameSearchUrlTemplate: "https://duckduckgo.com/?q={name}&iax=images&ia=images"
       linkDistance: 8
-      # ArcFace face matching (embeddings and same-face links); off where its distances are not yet to be trusted -
-      # production's same-face links were wrong at 0.05-0.40 (different people), so it is OFF: a picture is kept on the
-      # AI portrait check, and no same-face link is written.
+      # ArcFace face matching (embeddings and same-face links). Off: its distances are not yet to be trusted (it links
+      # different people), so a picture is kept on the AI portrait check, and no same-face link is written.
       face: false
-      # the cosine distance under which two ArcFace faces are linked: the model's own is about 0.6-0.7, and 0.4 (the
-      # old in-code default) linked almost any two faces - the reason the lane is off
+      # the cosine distance under which two ArcFace faces are linked: the model's own is about 0.6-0.7
       faceThreshold: "0.7"
       # one source and one contact's picture. max: how many times it may come back empty; bySource for those that differ
       # (NAME_SEARCH=2,GITHUB=5; 0 never asks it). refresh: how often a source holding a picture is asked again;
@@ -337,8 +332,8 @@ masiService:
         refresh: "30d"
         refreshBySource: ""
       # the largest picture kept, in bytes; a source's answer over it is not read and counts as a miss.
-      # Quoted: as a bare number Helm hands the pod "8.388608e+06", which the app cannot bind to a long - it refused to
-      # start with exactly that (production, 2026-11-02). The threshold is quoted for the same reason.
+      # Quoted: as a bare number Helm hands the pod "8.388608e+06", which the app cannot bind to a long. The threshold
+      # is quoted for the same reason.
       maxBytes: "8388608"
       maxRequestsPerDay: 0
   http:
@@ -378,15 +373,14 @@ masiService:
       - jobs.bigbank.eu
       - www.tehik.ee
       - lhv.teamdash.com
-      # the TeamDash job pages behind those three employer sites (first live runs 2026-09-22: cards found, every page refused)
+      # the TeamDash job pages behind those three employer sites
       - cyber.teamdash.com
       - bigbank.teamdash.com
       - tehik.teamdash.com
-      # ATS rows auto-detected from MeetFrank apply links, switched on in production 2026-10-19 (operator: "collect more
-      # in production"). sisutech.teamtailor.com is gone: its board answers 404 (as on test since 2026-09-22), its row off
+      # ATS rows auto-detected from MeetFrank apply links
       - sisugroup.teamtailor.com
       - lendurai.teamtailor.com
-      # masi #25 and #28 (2026-09-22): the employer feeds and MeetFrank's API - seeded disabled, enabled on the Sources page
+      # the employer feeds and MeetFrank's API - seeded disabled, enabled on the Sources page
       - apply.workable.com
       - salv.jobs.personio.de
       - ridango.bamboohr.com
@@ -512,7 +506,7 @@ masiService:
       - opendata.csu.gov.cz
   # Chromium for BROWSER collectors: its own pod, connected over CDP. The masi image never
   # contains a browser. Pinned by its release tag AND digest in one field (tag@digest - the form Renovate's helm-values
-  # manager moves both of; a digest key alone it cannot update, 2026-11-21); the CD sed anchor (`# masi$`) never
+  # manager updates both of; a digest key alone it cannot update); the CD sed anchor (`# masi$`) never
   # touches this block. Access: the token (existingSecret below), the NetworkPolicy (ingress
   # from masi only) and the dedicated mesh ALLOW policy for masi's principal.
   browser:
@@ -533,9 +527,8 @@ masiService:
     maxParallel: 2
     timeoutMs: 600000
     # false: the browser runs as a regular one on the image's virtual screen (Xvfb, started by its own start script),
-    # not headless - DuckDuckGo answers a headless browser with its bot check. Verified under this pod's own
-    # restrictions (read-only root, /tmp, home and shm only, uid 999, no capabilities): DuckDuckGo and LHV's landing both
-    # render (2026-11-07).
+    # not headless - DuckDuckGo answers a headless browser with its bot check. It runs under this pod's own
+    # restrictions (read-only root, /tmp, home and shm only, uid 999, no capabilities).
     headless: false
     # /dev/shm as a memory emptyDir: Kubernetes' default 64 MiB crashes renderers.
     shmSize: 512Mi
@@ -576,18 +569,15 @@ keycloak:
 # Distributed tracing (OTLP → Tempo)
 tracing:
   enabled: false
-  # HTTP/protobuf OTLP (port 4318). gRPC was tested but its SDK sender
-  # is also OkHttp-based, so the readTimeout bug applies equally.
-  # The actual fix is the build.gradle swap from
-  # opentelemetry-exporter-sender-okhttp to -sender-jdk; see app
-  # repos. HTTP wins on debug-ability at our trace volume.
+  # HTTP/protobuf OTLP (port 4318): easier to debug than gRPC at our
+  # trace volume.
   tempoEndpoint: "http://schnappy-tempo.schnappy-infra.svc:4318/v1/traces"
   tempoTransport: "http"
   samplingProbability: "0.1"
   exporterTimeout: "30s"
   exporterConnectTimeout: "30s"
-  # BatchSpanProcessor schedule delay (was 5s default). Smaller value
-  # → more frequent, smaller batches → lower per-export latency.
+  # BatchSpanProcessor schedule delay (the SDK's default is 5s): a smaller
+  # value gives more frequent, smaller batches and a lower per-export latency.
   scheduleDelay: "1s"
 
 # The write freeze around a store's upgrade: undoing the upgrade merges a snapshot of the volumes back, which loses

@@ -1,4 +1,4 @@
-# (cache-bust: force fresh manifest render — Argo's repo-server caches by platform SHA)
+# Realtime messaging chart (Centrifugo)
 nameOverride: schnappy
 
 vault:
@@ -23,8 +23,7 @@ gateway:
 
 centrifugo:
   enabled: true
-  # Pin specific patch — `:v6` floats and breaks reproducibility.
-  # Bump deliberately when a new stable lands (https://github.com/centrifugal/centrifugo/releases).
+  # Pinned to a patch release: `:v6` floats and breaks reproducibility.
   image: centrifugo/centrifugo:v6.10.6
   replicas: 2
   resources:

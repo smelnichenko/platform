@@ -44,7 +44,7 @@ postgres:
     size: 1Gi
     storageClass: ""
 
-# Valkey (volatile cache; replaces Redis)
+# Valkey (volatile cache)
 # Two modes:
 #   operator.enabled=false  → hand-rolled Deployment + Service + Secret (this chart owns it)
 #   operator.enabled=true   → Valkey CR consumed by hyperspike/valkey-operator
@@ -57,8 +57,7 @@ valkey:
   resources:
     requests: { memory: "64Mi", cpu: "25m" }
     limits: { memory: "256Mi", cpu: "200m" }
-  # Operator-managed mode (hyperspike/valkey-operator). Default once
-  # the vagrant gate is green; flip enabled=true per-env to switch over.
+  # Operator-managed mode (hyperspike/valkey-operator): enabled=true per environment.
   operator:
     enabled: false
     nodes: 1        # standalone; >=3 for cluster mode
@@ -69,8 +68,8 @@ valkey:
 # OpenSearch: one node of derived search indexes (masi's places, then its entities), rebuilt from Postgres at will - no
 # backup. Security plugin off: only masi reaches it, through the mesh (STRICT mTLS, AuthorizationPolicy) and a
 # NetworkPolicy. The host needs vm.max_map_count >= 262144 (ten: 524288, setup-kubeadm.yml). A new minor rewrites its
-# on-disk indexes one way (3.9 cannot open what 3.10 wrote): the way back is the older image on a wiped volume - the
-# PVC deleted and made again - the indexes rebuilt by their writer from Postgres, as at any time.
+# on-disk indexes one way: the way back is the older image on a wiped volume - the PVC deleted and made again - the
+# indexes rebuilt by their writer from Postgres, as at any time.
 opensearch:
   enabled: false
   image: opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
@@ -138,7 +137,7 @@ kafka:
 # ScyllaDB (chat message storage)
 scylla:
   enabled: true
-  # the legacy StatefulSet's; with the operator each environment sets it (its schema Job's cqlsh, the cluster's version)
+  # the schema Job's cqlsh: each environment sets it to its cluster's version
   image: scylladb/scylla:2026.4.2
   replicas: 1
   args:
@@ -186,7 +185,7 @@ aptCache:
     size: 5Gi
     storageClass: ""
 
-# Strimzi Kafka operator (replaces custom kafka StatefulSet)
+# Strimzi Kafka operator
 strimzi:
   enabled: false
   # the Kafka version of the Strimzi cluster - each environment's values move it
@@ -207,12 +206,11 @@ strimzi:
     # by digest as well as tag (a Docker Hub tag can move; infra pins rclone so): Renovate moves both
     rcloneImage: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
 
-# CloudNativePG operator (replaces custom postgres Deployment)
-# ScyllaDB Operator (replaces manual scylla StatefulSet)
+# ScyllaDB Operator
 scyllaOperator:
   enabled: false
   repository: docker.io/scylladb/scylla
-  # version, agentVersion: each environment's - no default under an operator that no longer runs it
+  # version, agentVersion: each environment's - no default
   developerMode: true
   backups: []
   # Operator-managed backup + repair via ScyllaDB Manager.
@@ -237,6 +235,7 @@ scyllaOperator:
       # k8s resource.Quantity format (Ki/Mi/Gi), not 1GiB.
       smallTableThreshold: "1Gi"
 
+# CloudNativePG operator
 cnpg:
   enabled: false
   # Postgres instances in the Cluster. 1 = single (default; also forced when

@@ -118,7 +118,7 @@ check "a dump refused: a read short of its offsets' count (every line a message:
 A; r=$(START_SHIFT=1 run a "$DUMP")
 check "a dump refused: retention moved a log's start past its offset after the offsets read - an error (auto.offset.reset=none), no silent jump" \
   "$r $(grep -c 'the read failed' "$T/out") $(grep -c 'OffsetOutOfRangeException' "$T/out")" "rc=1 1 1"
-# Kafka 4.3's console consumer prints a deprecated option's notice on stdout, among the messages: the dump with the old
+# Kafka's console consumer prints a deprecated option's notice on stdout, among the messages: the dump with that
 # spelling refused, the notice named (a tool's own line); a value's fragment counted but its text never logged
 A; sed 's/--command-property auto\.offset\.reset=none/--consumer-property auto.offset.reset=none/' "$DUMP" > "$T/dump-deprecated.sh"
 check "  (the old spelling put back into a copy of the dump: the sed matched its read's line)" \

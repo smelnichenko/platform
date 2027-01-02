@@ -11,7 +11,7 @@ evaluation_interval: 1m
 
 tests:
   # a failed daily backup, both last successes recent: the failure alert alone - the last status 0 for one minute and
-  # reset to 1, as production's Velero does (the alert read that gauge and never fired); the failure counter tells
+  # reset to 1, as production's Velero does (an alert reading that gauge never fires); the failure counter tells
   - interval: 1m
     input_series:
       - series: 'velero_backup_last_status{schedule="velero-schnappy-daily"}'
@@ -138,8 +138,8 @@ tests:
               summary: "Velero weekly backup missing"
               description: "No fully successful full-weekly backup in the last 8 days (a PartiallyFailed one does not count)."
 
-  # production's weekly backup until 2026-10-11: PartiallyFailed every week, last status still success, the daily
-  # fine; the partial failure alerts for its hour, the weekly one stays missing, no failure alert
+  # a weekly backup PartiallyFailed every week, its last status still success, the daily fine: the partial failure
+  # alerts for its hour, the weekly one stays missing, no failure alert
   - interval: 1m
     input_series:
       - series: 'velero_backup_last_status{schedule="velero-full-weekly"}'
@@ -339,7 +339,7 @@ tests:
               runbook_url: https://runbooks.pmon.dev/VeleroDown
               summary: "Velero server down"
               description: "No Velero server has answered its metrics scrape for 15 minutes: no backup runs."
-  # a counter born at 1 (the failure counted before a new Velero pod's first scrape): fired - increase() alone needs two
+  # a counter born at 1 (the failure counted before a new Velero pod's first scrape): fires - increase() alone needs two
   # samples and sees none
   - interval: 1m
     input_series:

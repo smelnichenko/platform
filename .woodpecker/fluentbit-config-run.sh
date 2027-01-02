@@ -3,9 +3,9 @@
 # image is its -debug build, checked against values.yaml: the plain one has no shell) over container log files named as
 # the kubelet names them, against a stub of ClickHouse's HTTP interface. What only the running binary shows:
 # - Exclude_Path leaves out ClickHouse's and fluent-bit's own pods' files - main containers and sidecars, ClickHouse's
-#   stack trace one record a frame among them (2026-12-03 their flood evicted every pod's logs from the buffer) - and
-#   nothing else: ClickHouse's Jobs, another namespace's clickhouse-0, an app ship. With the API unreachable, as after a
-#   reboot (the kubernetes filter gets no metadata), which is why it is by path
+#   stack trace one record a frame among them - and nothing else: ClickHouse's Jobs, another namespace's clickhouse-0,
+#   an app ship. With the API unreachable, as after a reboot (the kubernetes filter gets no metadata), which is why it
+#   is by path
 # - one insert carries several files' lines (the re-tag to kube.podlogs: one insert per flush, not one per file)
 # - the insert's URI asks ClickHouse for an asynchronous insert answered only after its flush
 # - its metrics on HTTP_Port: the buffer's capacity under the output's Alias (LogIngestBufferFilling's series) and the

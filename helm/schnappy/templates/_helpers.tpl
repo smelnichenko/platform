@@ -157,11 +157,6 @@ app.kubernetes.io/component: masi-browser
 {{- printf "%s-masi-browser" (include "schnappy.fullname" .) }}
 {{- end }}
 
-{{/* ========== Gateway ========== */}}
-
-
-
-
 {{/* ========== Secret name helpers (cross-chart references) ========== */}}
 
 {{- define "schnappy.postgres.secretName" -}}

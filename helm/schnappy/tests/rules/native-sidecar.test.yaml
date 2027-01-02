@@ -1,7 +1,7 @@
 # promtool unit tests: the pod alerts see an init container - Istio's native sidecar is one, and kube-state-metrics
 # reports it as kube_pod_init_container_* (never kube_pod_container_*). PodRestartingFrequently, ContainerOOMKilled and
-# PodCrashLoopBackOff (schnappy) and KubePodCrashLooping (schnappy-observability) read only the app containers' series:
-# a proxy OOM-killed or crash-looping would have alerted nothing once the mesh's sidecars went native.
+# PodCrashLoopBackOff (schnappy) and KubePodCrashLooping (schnappy-observability) reading the app containers' series
+# alone would say nothing of a proxy OOM-killed or crash-looping.
 rule_files:
   - rendered-rules.yaml
   - rendered-infra-rules.yaml

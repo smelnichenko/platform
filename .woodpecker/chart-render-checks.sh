@@ -168,8 +168,8 @@ for m in condition last_successful_backup_timestamp_seconds; do
 done
 # the backup store's series (PostgresBackupNeverSucceeded's): the Cluster's Barman Cloud plugin entry, by kube-state-metrics'
 # list lookup ("[key=value]") on the very name schnappy-data gives it, its labels that entry's ObjectStore and archive -
-# both rendered there (an info series with no label from its path is not emitted). The in-tree
-# spec.backup.barmanObjectStore until the plugin: a lookup on any other name, or any other path, reads nothing
+# both rendered there (an info series with no label from its path is not emitted). A lookup on any other name, or any
+# other path, reads nothing
 helm template t helm/schnappy-data/ --set postgres.password=x --set cnpg.enabled=true --set cnpg.backup=true \
   --show-only templates/cnpg-cluster.yaml > .ci-out/ksm-store-cluster.yaml || fail "schnappy-data's Cluster with backups did not render"
 echo "$crs" > .ci-out/ksm-store-crs.yaml
@@ -246,13 +246,14 @@ need(len(role) == 1, "kube-state-metrics' ClusterRoles: %d" % len(role))
 need([r for r in role[0]["rules"] if r.get("apiGroups") == ["barmancloud.cnpg.io"] and "objectstores" in r.get("resources", [])
       and {"list", "watch"} <= set(r.get("verbs", []))], "kube-state-metrics may not list and watch barmancloud.cnpg.io objectstores")
 PY_KSM_OBJECTSTORE
-# schnappy-data's Postgres backup alerts matched postgres-backup Jobs that do not exist: gone, the CNPG ones instead
+# schnappy-data has no Postgres backup alert of its own: CNPG runs no postgres-backup Job, the cluster-wide CNPG alerts
+# cover its backups
 helm template t helm/schnappy-data/ --set alerts.enabled=true --set cnpg.enabled=true --set cnpg.backup.enabled=true \
   --set postgres.password=x 2>/dev/null | grep -q 'alert: PostgresBackup' && fail "schnappy-data still alerts on postgres-backup Jobs"
 
 # --- schnappy-observability + schnappy-sonarqube: no PVC pruned ---------------------------------------------------
 # these PVCs are the charts' own (no StatefulSet's claim), on local-path whose volumes go with their claim: should
-# either Argo application ever prune (neither does today - infra's no-prune check), a render that dropped one (a
+# either Argo application ever prune (neither does - infra's no-prune check), a render that dropped one (a
 # condition flipped in an upgrade) would delete Grafana's database, Mimir's blocks, SonarQube's data. Argo leaves each
 # PVC alone - not pruned, nor deleted with its application.
 pvcs() {  # pvcs <chart> <args...>: each PVC rendered, "<name> <its sync-options>"; a failed render fails the check
@@ -302,8 +303,8 @@ got=$(awk '{print $1}' .ci-out/recreate.txt | sort | tr '\n' ' ' | sed 's/ $//')
 awk '$2 != "Recreate"' .ci-out/recreate.txt | grep . && fail "a Deployment on a PVC (or Valkey) that rolls instead of being replaced (above)"
 
 # --- schnappy-observability: Grafana's ClickHouse plugin at a pinned version ----------------------------------------
-# unversioned, each Grafana got the newest at its first start and kept it on its volume: production 4.22.0, a copy
-# built later 4.22.1 - the full run proved a plugin production does not run
+# unversioned, each Grafana takes the newest at its first start and keeps it on its volume: a copy built later runs
+# another plugin than production
 gfplug=$(helm template t helm/schnappy-observability/ --set grafana.enabled=true --set grafana.adminPassword=x \
   --set clickhouse.enabled=true --set clickhouse.installGrafanaPlugin=true --show-only templates/grafana-deployment.yaml \
   | awk '/name: GF_INSTALL_PLUGINS/ {getline; print; exit}')
@@ -311,8 +312,8 @@ echo "$gfplug" | grep -Eq 'value: "?grafana-clickhouse-datasource [0-9]+\.[0-9]+
   || fail "Grafana's ClickHouse plugin not pinned: $gfplug"
 
 # --- schnappy-observability: ClickHouse's first start on a new release is not killed by its liveness probe ---------
-# liveness (30 s + 3 x 30 s) killed a ClickHouse whose start took 2 minutes - a new release's first start loads every
-# table's parts (53 GB on ten); a startup probe gives it 10 minutes before liveness counts
+# a new release's first start loads every table's parts and outlasts liveness (30 s + 3 x 30 s); a startup probe gives
+# it 10 minutes before liveness counts
 chss=$(helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --show-only templates/clickhouse-statefulset.yaml)
 chsp=$(echo "$chss" | awk '/^          startupProbe:/ {s=1; next} s && /^          [a-z]/ {exit} s')
 echo "$chsp" | grep -q 'path: /ping' || fail "ClickHouse has no startup probe on /ping"
@@ -321,8 +322,8 @@ chper=$(echo "$chsp" | sed -n 's/.*periodSeconds: \([0-9]*\).*/\1/p'); chfail=$(
   || fail "ClickHouse's startup probe allows less than 10 minutes (${chper:-?} s x ${chfail:-?})"
 
 # --- schnappy-observability: ClickHouse's own logs are kept 14 days, not for ever -----------------------------------
-# without a TTL the system.*_log tables grew without end: 52 GB on ten (2026-10-16) beside 2.5 GB of pod logs - every
-# backup copied it and a new release's first start loaded it. Each table ClickHouse writes on ten, by name
+# without a TTL the system.*_log tables grow without end - every backup copies them and a new release's first start
+# loads them. Each table ClickHouse writes on ten, by name
 chcfg=$(helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --show-only templates/clickhouse-configmap.yaml)
 for log in query_log part_log trace_log metric_log asynchronous_metric_log processors_profile_log text_log error_log; do
   ttl=$(echo "$chcfg" | awk -v t="$log" '$0 ~ "<"t">" {s=1} s && /<ttl>/ {print; exit} $0 ~ "</"t">" {s=0}')
@@ -362,7 +363,7 @@ helm template t helm/schnappy-observability/ $am --show-only templates/alertmana
 
 # --- schnappy-observability: Fluent Bit keeps its place and its buffer across a roll --------------------------------
 # with stateHostPath tail's positions (its DB) and the filesystem buffer live on the node's disk: on an emptyDir every
-# roll started at the files' ends (lines written while it rolled never shipped) and lost each chunk not yet sent.
+# roll starts at the files' ends (lines written while it rolls never ship) and loses each chunk not yet sent.
 # retryLimit no_limits keeps a chunk while ClickHouse is down (a restart on an upgrade outlasts 5 tries), bufferLimit
 # bounds it on disk; readFromHead reads a file new while Fluent Bit was down from its start - only with the positions
 # kept, or every file would ship again.
@@ -387,8 +388,8 @@ fbtail $fbkept | grep -Eq '^ +Read_from_Head +On$' || fail "Fluent Bit does not 
 fbtail | grep -Eqi 'Read_from_Head' && fail "Fluent Bit reads from the head with readFromHead off"
 err=$(fbobs --set fluentbit.readFromHead=true 2>&1 >/dev/null) && fail "readFromHead without stateHostPath rendered"
 echo "$err" | grep -q 'fluentbit.readFromHead needs fluentbit.stateHostPath' || fail "unexpected error: $err"
-# nothing of ClickHouse's pod or fluent-bit's goes into ClickHouse (2026-12-03 their flood, while it refused inserts,
-# evicted every pod's logs from the buffer): their files left out by the tail input's Exclude_Path - both pods' files
+# nothing of ClickHouse's pod or fluent-bit's goes into ClickHouse (their flood, while it refuses inserts, evicts
+# every pod's logs from the buffer): their files left out by the tail input's Exclude_Path - both pods' files
 # (main containers and sidecars), only theirs, in the release's namespace - and no filter on the kubernetes metadata
 # (empty while the API is unreachable, such a filter lets all through)
 # an explicit namespace: without one helm takes the CI pod's own (woodpecker), not default
@@ -408,7 +409,7 @@ sys.exit("wrongly read or left out: %s (Exclude_Path %s)" % (bad, pats) if bad e
   || fail "Fluent Bit's Exclude_Path does not leave out exactly ClickHouse's and fluent-bit's pods' files"
 fbobs --show-only templates/fluentbit-configmap.yaml | grep -Eq '^ +Exclude +.*(clickhouse|fluent-?bit)' \
   && fail "Fluent Bit filters its own and ClickHouse's lines by metadata again - Exclude_Path is the one that holds without it"
-# one insert per flush (each file's tag kept its own chunk: 3.4 inserts/s of ~2 rows - as many ClickHouse parts): the
+# one insert per flush (a chunk per file's tag is an insert of a few rows per file - as many ClickHouse parts): the
 # last filter re-tags every record to kube.podlogs, keyed on `message` (the rename before it makes it), its emitter on
 # the filesystem like the inputs; every filter matches the files' own tags only (a re-tagged record must not run
 # through them again); the one http output's kube.* takes both - a record the rule misses still ships, and a revert
@@ -513,9 +514,8 @@ PY_LOG_METRICS
 
 # --- schnappy-observability: Tempo 2 stopped writes all it holds to the store ---------------------------------------
 # any restart, and its replacement by the next major (Tempo 3): what Tempo 2 holds goes to the store first -
-# Tempo 3 does not replay 2's WAL, and what arrived after the explicit flush before that merge was lost. Read by
-# the key's path (its parents by indentation - a block scalar's lines too): an indentation grep passed the key moved
-# under compactor:. The pod given the time to write it.
+# Tempo 3 does not replay 2's WAL. Read by the key's path (its parents by indentation - a block scalar's lines too):
+# an indentation grep passes the key under compactor:. The pod given the time to write it.
 paths() {  # every "<parent>.<key> <value>" of YAML on stdin
   awk '/^ *[A-Za-z_][A-Za-z0-9_.-]*:/ {
     match($0, /^ */); ind = RLENGTH; key = substr($0, ind + 1); sub(/:.*/, "", key)
@@ -526,7 +526,7 @@ paths() {  # every "<parent>.<key> <value>" of YAML on stdin
     print p key " " v
   }'
 }
-# Tempo 2's config named (the chart's default is Tempo 3 since 2026-11-15): its flush on shutdown still rendered
+# Tempo 2's config named (the chart's default is Tempo 3): its flush on shutdown rendered
 tempo2() { helm template t helm/schnappy-observability/ --set tempo.enabled=true --set tempo.image=grafana/tempo:2.7.2 --show-only "templates/$1"; }
 tempo2 tempo-configmap.yaml | paths | grep -qx 'data.tempo.yaml.ingester.flush_all_on_shutdown true' \
   || fail "Tempo 2 does not flush all it holds on shutdown"
@@ -534,8 +534,8 @@ tempo2 tempo-deployment.yaml | paths | grep -qx 'spec.template.spec.terminationG
   || fail "Tempo's pod is not given 120 s to write what it holds when stopped"
 
 # --- schnappy: masi + masi-browser ----------------------------------------------------------
-# masi is off by default; enabled with its browser and both secrets, the render must carry the
-# controls the plan names: they are the SSRF and cost boundaries. Assertions follow a value to
+# masi is off by default; enabled with its browser and both secrets, the render must carry its
+# controls: they are the SSRF and cost boundaries. Assertions follow a value to
 # where it is consumed (secret keys, ports, parallelism) rather than grepping for words.
 masi=$(helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set vault.secretsEnabled=true \
   --set admin.enabled=true --set alerts.enabled=true --set smokeTest.enabled=true \
@@ -581,8 +581,8 @@ echo "$dep" | grep -q 'replicas: 1$' || fail "masi must run a single replica (in
 echo "$dep" | grep -q 'maxSurge: 0$' || fail "masi roll must not surge on the single node"
 echo "$dep" | grep -q 'name: forgejo-registry$' || fail "masi lost its pull secret"
 echo "$dep" | grep -q 'containerPort: 8080$' && [ "$(echo "$dep" | grep -c '^              port: 8080$')" = 3 ] || fail "masi probes/port are not all on 8080"
-# no AI on/off in the deployment (operator 2026-12-14: AI on/off is masi's web UI setting): AI_ENABLED is never rendered,
-# with a key or without; the key and the AI env come with the secret's name alone
+# no AI on/off in the deployment (it is masi's web UI setting): AI_ENABLED is never rendered, with a key or without;
+# the key and the AI env come with the secret's name alone
 echo "$dep" | grep -q 'name: AI_ENABLED$' && fail "masi renders AI_ENABLED: AI on/off is masi's own setting, never the deployment's"
 noai=$(helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set masiService.enabled=true \
   --show-only templates/masi-deployment.yaml)
@@ -770,22 +770,18 @@ norm "$thawed" > .ci-out/wf-thawed.yaml
 norm "$frozen" > .ci-out/wf-frozen.yaml
 cmp -s .ci-out/wf-thawed.yaml .ci-out/wf-frozen.yaml \
   || fail "writeFreeze changed more than the replicas, the k6 Job and the load's suspend: $(diff .ci-out/wf-thawed.yaml .ci-out/wf-frozen.yaml | grep '^[<>]' | head -6 | tr '\n' ' ')"
-# the browser image: Renovate moves it here (the upgrade cycle) and masi CI's sidecar (the app preset) - each a
-# tag@digest, so the two run the same release once both are merged (the hard pin to one digest went, 2026-11-21)
 
 # --- schnappy-mesh + schnappy-data: masi ----------------------------------------------------
 mesh=$(mesh)
-# every service account the app chart references exists in the mesh chart (enable masi before
-# 2d and the ReplicaSet creates no pod)
+# every service account the app chart references exists in the mesh chart (without it the
+# ReplicaSet creates no pod)
 for sa in $(echo "$masi" | awk '/serviceAccountName:/ { print $2 }' | sort -u); do
   echo "$mesh" | grep -q "^  name: $sa\$" || fail "service account $sa is referenced by the app chart but not created by the mesh chart"
 done
 ap() { echo "$mesh" | awk -v n="$1" '/^---/ { on = 0 } $0 == "  name: " n { on = 1 } on'; }
 # Every mesh AuthorizationPolicy and PeerAuthentication selects a workload with an Istio proxy (mesh-selectors.py):
 # the workloads are every chart's, rendered with everything on, and the operators' pods (CNPG, Strimzi, Scylla, the
-# gateway). Until 2026-11-18 eight did not: postgres (CNPG labels its pods component=database), Kafka's pair (gone
-# with Strimzi), Scylla's pair and SonarQube's old Postgres (no sidecar), Mimir's (no sidecar), Elasticsearch's. Exit 3
-# is a policy found; any other failure is the check's own
+# gateway). Exit 3 is a policy found; any other failure is the check's own
 sel=.ci-out/sel
 helm template t helm/schnappy-mesh/ --set gateway.enabled=true --set 'gatewayLanOnly.allowedCidrs={10.0.0.0/8}' \
   --set 'gatewayLanOnly.hosts={a.example}' --set jwt.enabled=true > $sel-mesh.yaml || fail "the mesh (everything on) did not render"
@@ -814,10 +810,10 @@ python3 .woodpecker/mesh-selectors.py $sel-mesh.yaml $sel-app.yaml $sel-data.yam
   $sel-auth.yaml || rc=$?
 [ "$rc" != 3 ] || fail "a mesh policy selects nothing that enforces it (above)"
 [ "$rc" = 0 ] || fail "mesh-selectors.py itself failed (rc=$rc)"
-# SonarQube's database exactly (its old Postgres StatefulSet removed 2026-12-03): one CNPG cluster created from nothing
-# but its own backups (no import, no external cluster), no StatefulSet, no PVC but SonarQube's data; SonarQube's egress
-# on 5432 to that cluster alone; the cluster's policy letting SonarQube and CNPG's operator in; nothing named or
-# labelled sonarqube-postgres in the chart or the mesh (whose ServiceAccount list made one in every namespace)
+# SonarQube's database exactly: one CNPG cluster created from nothing but its own backups (no import, no external
+# cluster), no StatefulSet, no PVC but SonarQube's data; SonarQube's egress on 5432 to that cluster alone; the cluster's
+# policy letting SonarQube and CNPG's operator in; nothing named or labelled sonarqube-postgres in the chart or the
+# mesh (whose ServiceAccount list makes one in every namespace)
 python3 - $sel-sq.yaml $sel-mesh.yaml <<'PY_SONARQUBE_DB' || fail "SonarQube's database objects are not as above (said above)"
 import json, sys, yaml
 def need(ok, why):  # an explicit exit: an assert would be stripped under PYTHONOPTIMIZE
@@ -849,12 +845,10 @@ need(([{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "cn
      "CNPG's operator not let in on 5432 and 8000: %s" % ingress)
 PY_SONARQUBE_DB
 # Every pod of the observability and SonarQube charts runs as a ServiceAccount its own chart renders: Alertmanager's,
-# Grafana's, Mimir's and SonarQube's were in no chart until 2026-12-14 (made by hand on 2026-04-10; the copy re-made
-# them by hand, and a DR rebuild started those pods under accounts nothing made). Since 2026-12-23 the reports server, the
-# runbooks', the Pushgateway and the blackbox exporter too: they ran as the namespace's default, one identity for the four.
-# All of them bare, as production's hand-made ones are (no labels, annotations or pull secrets: Argo adopts them unchanged),
-# and the mesh's <release>-<name> for them - used by no pod - not rendered; nor its <release>-clickhouse (ClickHouse runs
-# as this chart's)
+# Grafana's, Mimir's, SonarQube's, the reports server's, the runbooks', the Pushgateway's and the blackbox exporter's -
+# each its own identity, never the namespace's default. All of them bare, as production's are (no labels, annotations
+# or pull secrets: Argo adopts them unchanged), and the mesh's <release>-<name> for them - used by no pod - not
+# rendered; nor its <release>-clickhouse (ClickHouse runs as this chart's)
 python3 - $sel-obs.yaml $sel-sq.yaml $sel-mesh.yaml <<'PY_OWN_SAS' \
   || fail "a pod's ServiceAccount not its own chart's, or not as above (said above)"
 import sys, yaml
@@ -886,8 +880,8 @@ twins = [d["metadata"]["name"] for d in mesh if d.get("kind") == "ServiceAccount
 need(not twins, "the mesh still makes %s - used by no pod" % twins)
 PY_OWN_SAS
 # Every backup.velero.io/backup-volumes annotation names volumes its pod has (velero-volumes.py: Velero's file-system
-# backup is opt-in, a name the pod lacks skipped without a word - Grafana's said data for its storage volume, the Kafka
-# broker's data-0 for its data volume, 2026-11-18). Exit 3 is an annotation found; any other failure the check's own
+# backup is opt-in, a name the pod lacks skipped without a word). Exit 3 is an annotation found; any other failure the
+# check's own
 # every annotated pod expected in the renders: one lost (a flag dropped) would pass by checking nothing (exit 4)
 rc=0
 python3 .woodpecker/velero-volumes.py --expect Cluster/t-schnappy-postgres --expect ScyllaCluster/t-schnappy-scylla \
@@ -897,13 +891,13 @@ python3 .woodpecker/velero-volumes.py --expect Cluster/t-schnappy-postgres --exp
 [ "$rc" != 3 ] || fail "a backup-volumes annotation names a volume its pod lacks (above)"
 [ "$rc" != 4 ] || fail "an annotated pod missing from the renders (above) - a render flag dropped"
 [ "$rc" = 0 ] || fail "velero-volumes.py itself failed (rc=$rc)"
-# the init-users Job's proxy a native sidecar (it stops with the Job): no quitquitquit call whose failure the Job ignored
+# the init-users Job's proxy a native sidecar (it stops with the Job): no quitquitquit call, its failure ignored
 iu=$(awk '/^# Source: schnappy-data\/templates\/cnpg-init-users.yaml/ { on = 1 } /^---/ { on = 0 } on' $sel-data.yaml)
 echo "$iu" | grep -q 'sidecar.istio.io/nativeSidecar: "true"$' || fail "the init-users Job's proxy is no native sidecar"
 echo "$iu" | grep -q '15020/quitquitquit' && fail "the init-users Job calls quitquitquit (its native sidecar stops with it)"
 # Each environment's PeerAuthentication exceptions: the observability stack's (Alertmanager 9093, s3gw 9000) on unless
-# an environment without that stack says false (production, test) - dropped in schnappy-infra it would be silent alerts
-# (2026-04-20); CNPG's 8000 on unless its CNPG clusters run without a sidecar (schnappy-infra says false)
+# an environment without that stack says false (production, test) - dropped in schnappy-infra it would be silent
+# alerts; CNPG's 8000 on unless its CNPG clusters run without a sidecar (schnappy-infra says false)
 pa() { helm template t helm/schnappy-mesh/ --show-only templates/peer-authentication.yaml "$@" | awk '$1 == "name:" { print $2 }' | sort | tr '\n' ' '; }
 [ "$(pa)" = "t-schnappy t-schnappy-alertmanager t-schnappy-cnpg-postgres t-schnappy-s3gw " ] || fail "the default PeerAuthentications: $(pa)"
 [ "$(pa --set peerAuthentication.cnpgPostgres=false)" = "t-schnappy t-schnappy-alertmanager t-schnappy-s3gw " ] \
@@ -937,8 +931,8 @@ dry() { helm template t helm/schnappy-mesh/ --show-only templates/authorization-
 [ "$(dry --set authorizationPolicies.dryRun.postgres=false)" = "t-schnappy-strimzi-kafka " ] || fail "postgres enforced: $(dry --set authorizationPolicies.dryRun.postgres=false)"
 [ "$(dry --set authorizationPolicies.dryRun.strimziKafka=false)" = "t-schnappy-postgres " ] || fail "strimzi-kafka enforced: $(dry --set authorizationPolicies.dryRun.strimziKafka=false)"
 # every sync hook (Argo's PreSync/Sync/PostSync, Helm's install/upgrade hooks Argo maps to them) listed in its chart's
-# hook-templates ConfigMap: a hook changed alone is no part of its app's diff, so it never ran until something else synced
-# the app (s3gw-buckets on aws-cli 2.37.1, 2026-11-18); the ConfigMap's hash of it is in the diff
+# hook-templates ConfigMap: a hook changed alone is no part of its app's diff, so it does not run until something else
+# syncs the app; the ConfigMap's hash of it is in the diff
 python3 - $sel-app.yaml $sel-data.yaml $sel-obs.yaml $sel-sq.yaml $sel-auth.yaml $sel-rt.yaml $sel-mesh.yaml <<'PY_HOOK_TEMPLATES' \
   || fail "a sync hook not in its chart's hook-templates ConfigMap (said above)"
 import re, sys, yaml
@@ -967,8 +961,8 @@ for b in bad:
 sys.exit(1 if bad else 0)
 PY_HOOK_TEMPLATES
 # a chart whose sync hooks run in the Sync phase (not PostSync) applies its hook-templates ConfigMap after them (a later
-# wave): a hook that fails stops the sync before it, the app stays OutOfSync - applied first, it read Synced, the hook
-# never run
+# wave): a hook that fails stops the sync before it, the app stays OutOfSync - applied first, the app reads Synced, the
+# hook never run
 python3 - $sel-app.yaml $sel-data.yaml $sel-obs.yaml $sel-sq.yaml <<'PY_HOOK_WAVE' || fail "a hook-templates ConfigMap not after its chart's Sync hooks (said above)"
 import re, sys, yaml
 bad = []
@@ -1003,7 +997,7 @@ for b in bad:
 sys.exit(1 if bad else 0)
 PY_HOOK_SOURCES
 # every sync hook's pod has no sidecar or a native one (it stops with the Job): never a quitquitquit call ending it, whose
-# failure the hook ignored (init-users, sonarqube-setup, clickhouse-init did until 2026-11-18)
+# failure the hook ignores
 python3 - $sel-app.yaml $sel-data.yaml $sel-obs.yaml $sel-sq.yaml $sel-auth.yaml $sel-rt.yaml $sel-mesh.yaml <<'PY_HOOK_SIDECARS' \
   || fail "a hook's pod with a classic sidecar, or a quitquitquit call (said above)"
 import re, sys, yaml
@@ -1024,14 +1018,14 @@ for b in bad:
     print(b, file=sys.stderr)
 sys.exit(1 if bad else 0)
 PY_HOOK_SIDECARS
-# nor any other pod: a Job's or CronJob's proxy a native sidecar, no quitquitquit call ending it (clickhouse-backup's and
-# Hyperfoil's ended with "|| true" - the Hyperfoil Job succeeded whatever its run did)
+# nor any other pod: a Job's or CronJob's proxy a native sidecar, no quitquitquit call ending it (with "|| true" after
+# it the Job succeeds whatever its run did)
 ! grep -rn 'quitquitquit' helm/*/templates/ | grep -v '^\S*:[0-9]*: *#' \
   || fail "a template still calls quitquitquit (said above): a native sidecar stops with its Job"
-# and its scripts end no step in "|| true": the nightly load's uploads failed every run from 2026-09-24 (rclone missing
-# from the cached image) while the Job went Complete - Hyperfoil's exit status and the uploads' are the run's
-# (the scripts are the chart's files/hyperfoil-*-run.sh; the token's decode alone ends in it - base64 -d's exit 1 at the
-# payload's first base64url character is no step's failure: what it decoded is read, the email has its fallback)
+# and its scripts end no step in "|| true": a failing upload would leave the Job Complete - Hyperfoil's exit status and
+# the uploads' are the run's (the scripts are the chart's files/hyperfoil-*-run.sh; the token's decode alone ends in
+# it - base64 -d's exit 1 at the payload's first base64url character is no step's failure: what it decoded is read,
+# the email has its fallback)
 ! grep -n '|| true' helm/schnappy/files/hyperfoil-*-run.sh helm/schnappy/templates/hyperfoil-*-configmap.yaml \
   | grep -vF ':JSON=$(echo "$PAYLOAD" | base64 -d 2>/dev/null || true)' \
   || fail "a Hyperfoil script ignores a step's failure (said above)"
@@ -1102,9 +1096,9 @@ PY_JOB_DIGESTS
 # to that server by a check of its own: ScyllaDB's (the schema Job's cqlsh at the ScyllaCluster's version - the operator
 # runs it by tag; scylla-version-check.sh), Kafka's tools (apache/kafka at strimzi.kafkaVersion - kafka-backup.yaml
 # refuses another tag) and ClickHouse's (clickhouse.image, the StatefulSet's - clickhouse-config-start.sh and
-# clickhouse-force-restore-drill.sh hold CI's step images to it by string). And hyperfoil's, our own build its CD pushes as latest (hyperfoil's .woodpecker/cd.yaml),
-# held to its newest build by imagePullPolicy Always: unset, a CronJob keeps the default it got at creation (IfNotPresent
-# under a pinned tag) and each run took the node's cached older build (production's hyperfoil-load, until 2026-12-02)
+# clickhouse-force-restore-drill.sh hold CI's step images to it by string). And hyperfoil's, our own build its CD pushes
+# as latest (hyperfoil's .woodpecker/cd.yaml), held to its newest build by imagePullPolicy Always: unset, a CronJob
+# keeps the default it got at creation (IfNotPresent under a pinned tag) and each run takes the node's cached build
 helm template t helm/schnappy-test/ --set smokeTest.enabled=true > .ci-out/jobs-st.yaml \
   || fail "schnappy-test with its smoke CronJob did not render"
 python3 - $sel-app.yaml $sel-data.yaml $sel-obs.yaml $sel-sq.yaml .ci-out/jobs-hf.yaml .ci-out/jobs-chb.yaml .ci-out/jobs-kb.yaml \
@@ -1151,8 +1145,8 @@ PY_JOB_RENDERED
 # every chart's hooks hashed as they run - their templates and the ConfigMaps they mount; a comment moves none, an object
 # moves its own keys alone (hook-hash-check.py: each chart's copy changed, template by template)
 python3 .woodpecker/hook-hash-check.py .ci-out || fail "the hook-templates hashes (said above)"
-# the CNPG Cluster names its updates: switchover for the primary, unsupervised (infra's schnappy-data-envs no longer ignores
-# either - a change to them shows in Argo)
+# the CNPG Cluster names its updates: switchover for the primary, unsupervised (infra's schnappy-data-envs ignores
+# neither - a change to them shows in Argo)
 python3 - $sel-data.yaml <<'PY_CNPG_UPDATES' || fail "the CNPG Cluster's update method or strategy (said above)"
 import sys, yaml
 cl = [d for d in yaml.safe_load_all(open(sys.argv[1])) if isinstance(d, dict) and d.get("kind") == "Cluster"
@@ -1221,8 +1215,7 @@ ap t-schnappy-admin-http | grep -q 'sa/t-schnappy-masi$' || fail "admin-http doe
 mh=$(ap t-schnappy-masi-http)
 echo "$mh" | grep -q 'schnappy-infra-gateway-istio$' || fail "masi-http does not admit the gateway"
 [ "$(echo "$mh" | grep -c 'sa/t-schnappy-')" = 1 ] || fail "masi-http must admit no in-mesh service caller (only gateway, prometheus, hyperfoil)"
-# Centrifugo: the gateway reaches the WebSocket path alone - its admin UI, server API and /metrics share the port (from
-# 2026-04-25 to 2026-12-11 the policy named istio-system, where no gateway runs, and every browser got 403)
+# Centrifugo: the gateway reaches the WebSocket path alone - its admin UI, server API and /metrics share the port
 ap t-schnappy-centrifugo > .ci-out/centrifugo-ap.yaml
 helm template t helm/schnappy-realtime/ --set centrifugo.externalSecret.enabled=true --set gateway.enabled=true \
   --set gateway.name=g --set gateway.namespace=n --set gateway.hosts.app=app.example > .ci-out/realtime.yaml || fail "schnappy-realtime did not render with its gateway"
@@ -1245,8 +1238,8 @@ ext=$(helm template t helm/schnappy-mesh/ --set gateway.enabled=false --set gate
   --show-only templates/httproutes-external.yaml)
 echo "$ext" | awk '/^  name: t-schnappy-masi-route$/ { on = 1 } on && /^---/ { exit } on' | grep -q 'value: /api/masi }' || fail "masi route missing from httproutes-external.yaml"
 echo "$ext" | awk '/^  name: t-schnappy-masi-route$/ { on = 1 } on && /^---/ { exit } on' | grep -q 'name: t-schnappy-masi$' || fail "external masi route points at the wrong backend"
-# Centrifugo's subscription tokens: admin signs them, so its route names their path in both files - unnamed it falls to /api,
-# monitor's, which has none (2026-04 to 2026-12: no chat or chess page ever got one)
+# Centrifugo's subscription tokens: admin signs them, so its route names their path in both files - unnamed it falls to
+# /api, monitor's, which has none
 for r in "$r1" "$ext"; do
   echo "$r" | awk '/^  name: t-schnappy-admin-route$/ { on = 1 } on && /^---/ { exit } on' | grep -q 'value: /api/realtime }' \
     || fail "the subscription tokens' path (/api/realtime) is not on admin's route in both httproutes files"
@@ -1263,8 +1256,6 @@ echo "$ku" | grep -q 'Write' && fail "KafkaUser schnappy-masi must not write"
 data() { helm template t helm/schnappy-data/ --set postgres.password=test --set cnpg.enabled=true --set vault.secretsEnabled=true "$@"; }
 rendered=$(data)
 
-# every app with a database here is admitted to Postgres by name, masi too (it got in only through the namespace's
-# default allow until 2026-10-18: a tighter default would have cut masi alone off its database)
 # per-statement statistics and the exporter's metrics: off unless asked (each restarts Postgres), on where asked, never
 # on an ephemeral cluster
 cl=$(data --show-only templates/cnpg-cluster.yaml)
@@ -1320,6 +1311,8 @@ for a in MasiSearchBehind MasiSearchNotReady; do echo "$msrules" | grep -q "aler
 echo "$dep" | grep -q 'name: MASI_SEARCH_URL$' && fail "masi has a search address with its search switched off"
 echo "$meg" | grep -q 'port: 9200$' && fail "masi's policy reaches 9200 with its search switched off"
 echo "$rules" | grep -q 'alert: MasiSearch' && fail "a search alert rendered with masi's search switched off"
+# every app with a database here is admitted to Postgres by name, masi too (the namespace's default allow is no
+# admission: a tighter default would cut it off its database)
 pgnp=$(data --set networkPolicies.enabled=true --show-only templates/network-policies.yaml | awk '/^---/ { on = 0 } /^  name: t-schnappy-cnpg-postgres$/ { on = 1 } on')
 [ -n "$pgnp" ] || fail "no cnpg-postgres NetworkPolicy rendered"
 for c in monitor admin chat chess masi; do
@@ -1327,9 +1320,9 @@ for c in monitor admin chat chess masi; do
 done
 
 # A plain synced Job with a sync-wave is immutable once its template changes (a database added,
-# an image bumped): Argo's patch fails and rolls the whole data sync back (s3gw-buckets
-# 2026-06-29, init-users 2026-09-17). Such Jobs must be Sync hooks with BeforeHookCreation.
-# `sync-options: Delete=true` is merely Argo's default (it guards nothing) and must not reappear.
+# another image): Argo's patch fails and rolls the whole data sync back. Such Jobs must be Sync
+# hooks with BeforeHookCreation. `sync-options: Delete=true` is merely Argo's default (it guards
+# nothing) and is never set.
 jobs=$(echo "$rendered" | awk '
   function emit() { if (kind == "Job") print name "|" hook "|" del "|" wave "|" opts }
   /^---/ { emit(); kind = name = hook = del = wave = opts = ""; next }
@@ -1397,8 +1390,8 @@ echo "$names" | tr ' ' '\n' | grep -v '^$' > .ci-out/init-users.databases
 job_deadline() { awk '/^spec:/ {s=1; next} /^[^ ]/ {s=0} s && /^  activeDeadlineSeconds:/ {print $2}'; }
 k6=$(helm template t helm/schnappy/ --set site.dnsResolver=10.43.0.10 --set smokeTest.enabled=true --show-only templates/k6-postsync-job.yaml)
 schema=$(helm template t helm/schnappy-data/ --show-only templates/scylla-schema-job.yaml)
-# the gateway's Service customised by Istio from the Gateway's parametersRef - no hook patches it after (a kubectl Job
-# did until 2026-11-18): the Gateway names the ConfigMap, the ConfigMap's service sets the LAN address and Cluster
+# the gateway's Service customised by Istio from the Gateway's parametersRef - no hook patches it after: the Gateway
+# names the ConfigMap, the ConfigMap's service sets the LAN address and Cluster
 gw=$(mesh $lan --set gateway.loadBalancerIP=192.0.2.7 --show-only templates/gateway.yaml)
 python3 - "$gw" <<'PY_GATEWAY_OPTIONS' || fail "the gateway's Service not customised as it must be (said above)"
 import sys, yaml
@@ -1424,8 +1417,8 @@ chinit=$(helm template t helm/schnappy-observability/ --set clickhouse.enabled=t
   --show-only templates/clickhouse-init-job.yaml | awk '/^kind: Job$/ {j=1} /^---/ {j=0} j')
 # the logs schema reaches ClickHouse as written (the ConfigMap and the Job as rendered: chcfg, chinit). clickhouse-config-
 # start applies files/clickhouse-logs-schema.sql in ClickHouse; on ten the init Job applies the ConfigMap's logs-schema.sql
-# - that file byte for byte, mounted at /sql, copied, its TTL put in, run whole. A Job that stopped applying it, or a key
-# serving another file, left logs.podlogs without fsync with every check green (2026-12-05)
+# - that file byte for byte, mounted at /sql, copied, its TTL put in, run whole. A Job not applying it, or a key
+# serving another file, leaves logs.podlogs without fsync with every other check green
 printf '%s\n---\n%s\n' "$chcfg" "$chinit" > .ci-out/ch-schema-path.yaml
 python3 - .ci-out/ch-schema-path.yaml helm/schnappy-observability/files/clickhouse-logs-schema.sql <<'PY_CH_SCHEMA' \
   || fail "the logs schema does not reach ClickHouse as written"
@@ -1569,8 +1562,8 @@ for pair in "k6:$k6" "schema:$schema" "clickhouse-init:$chinit" "init-users:$use
   echo "$body" | grep -q '^      activeDeadlineSeconds:' && fail "the $name hook Job's deadline on its pod spec bounds one try, not the Job"
   echo "$body" | grep -qE '^ *(until|while) ' && fail "the $name hook Job waits in a loop without a clock bound (until/while)"
   echo "$body" | clock_bound || fail "the $name hook Job's wait reads no clock in its loop (end=\$(( \$(date +%s) + N )) before it, -lt \"\$end\" in it)"
-  # every script of it stops at its first failing command: without set -e a failed or timed-out call ran on to "done" and
-  # the hook reported success (the Scylla schema)
+  # every script of it stops at its first failing command: without set -e a failed or timed-out call runs on to "done"
+  # and the hook reports success
   echo "$body" | set_e_first || fail "the $name hook Job has a script not starting with set -e"
   w=$(echo "$body" | wait_bound)
   # psql's bound: the pod's PGCONNECT_TIMEOUT and statement_timeout (PGOPTIONS), when the Job sets them
@@ -1624,8 +1617,7 @@ need=$(( 2 * (wait_s + sleep_s + curl_s + k6_max * 60 + 30 + 60) + 10 ))
 [ "$(echo "$k6" | job_deadline)" -ge "$need" ] || fail "the k6 hook's deadline $(echo "$k6" | job_deadline) s cannot hold two tries ($need s)"
 
 # --- the s3gw bucket hook Job: its deadline holds two passes of every aws call at its worst and the pod's start ----
-# aws-cli v2 starts in seconds on a free CPU, in ~37 s on a loaded node (the upgrade copy's build, 2026-10-11: 120 s
-# for three buckets, a policy and a listing ran out, Argo's sync failed)
+# aws-cli v2 starts in seconds on a free CPU, in ~37 s on a loaded node
 buckets_job=$(helm template t helm/schnappy-data/ --set s3gw.enabled=true --set s3gw.existingSecret=s --set s3gw.storage.size=1Gi \
   --set 's3gw.buckets={a,b,c}' --set 's3gw.publicReadBuckets={c}' --set 's3gw.bucketOwners[0].bucket=c' \
   --set 's3gw.bucketOwners[0].vaultPath=p' --set vault.secretsEnabled=true --show-only templates/s3gw-buckets-job.yaml)
@@ -1728,7 +1720,7 @@ for d in hf:
                  "%s %s reads %s %s" % (d["kind"], d["metadata"]["name"], e.get("MINIO_USER"), e.get("MINIO_PASSWORD")))
 PY_S3_KEYS
 # its uploads never ask to create the bucket: a role-user account (the bucket's owner) gets 403 on CreateBucket, which
-# rclone's copyto sends first unless told the bucket exists (versitygw 1.11, rclone 1.75: the index upload failed)
+# rclone's copyto sends first unless told the bucket exists
 for c in hyperfoil-load-configmap.yaml hyperfoil-stress-configmap.yaml; do
   hf "$c" | grep -q 'RCLONE_CONFIG_S3_NO_CHECK_BUCKET=true$' || fail "$c's rclone may ask to create the bucket (no_check_bucket)"
 done
@@ -1744,10 +1736,10 @@ for t in hyperfoil-load-cronjob.yaml hyperfoil-stress-job.yaml; do
 done
 
 # --- every Job's pods are out of Velero's backups -------------------------------------------------------------------
-# a Job's pod that ends while a backup reads its volumes fails that volume and the whole backup is PartiallyFailed
-# (the weekly backup, every week until 2026-10-11: hyperfoil-load at 03:00 and the hourly etcd-backup); the pods
-# hold nothing to restore, the Job objects stay in the backup. Each Job and CronJob kind in a template carries the
-# label on its pod template, where Velero reads it (read by indentation; the hyperfoil CronJob's render read too)
+# a Job's pod that ends while a backup reads its volumes fails that volume and the whole backup is PartiallyFailed;
+# the pods hold nothing to restore, the Job objects stay in the backup. Each Job and CronJob kind in a template
+# carries the label on its pod template, where Velero reads it (read by indentation; the hyperfoil CronJob's render
+# read too)
 # the Job/CronJob kinds in a file and the pod templates of those carrying the label: "<kinds> <labelled>"
 label_counts() { awk '/^---/ {injob = 0; st = 0; next} /^ *$/ {next} {ind = match($0, /[^ ]/) - 1}
     /^ *kind: / {injob = 0} /^ *kind: (Job|CronJob) *$/ {jobs++; injob = 1}
@@ -1775,10 +1767,10 @@ echo "$hf" | awk '/^      template:/{t=1} t && /^          labels:/{l=1; next} l
   || fail "the hyperfoil-load CronJob's pod template lacks velero.io/exclude-from-backup (it runs into the weekly backup)"
 
 # --- schnappy-observability: Tempo's config follows its image's major --------------------------------------------
-# the tag read after the last "/" and before any "@sha256:" pin: a digest read as the version picked Tempo 2's config
+# the tag read after the last "/" and before any "@sha256:" pin: a digest read as the version picks Tempo 2's config
 # for a pinned Tempo 3, and a registry's port is no tag; no version tag at all fails the render. The registry-port case
-# does not guard the template's split on "/": without it these checks pass too (measured 2026-10-08) - a port is
-# digits alone, never a version's "N.", so no valid reference tells the two apart; the case stays as a reference read
+# does not guard the template's split on "/": without it these checks pass too - a port is digits alone, never a
+# version's "N.", so no valid reference tells the two apart; the case stays as a reference read
 tempo() {
   helm template t helm/schnappy-observability/ --set tempo.enabled=true --set "tempo.image=$1" \
     --show-only templates/tempo-configmap.yaml
@@ -1799,7 +1791,7 @@ echo "$err" | grep -q 'no version tag' || fail "unexpected error: $err"
 
 # --- schnappy-observability: ClickHouse restarts on a changed config ------------------------
 # its config and users are subPath mounts, never updated in a running pod: the pod's checksum follows both files'
-# content (the system logs' TTL, 2026-10-16, waited for an unrelated restart otherwise)
+# content
 f=helm/schnappy-observability/files
 ch=$(helm template t helm/schnappy-observability/ --set clickhouse.enabled=true --set clickhouse.password=x \
   --show-only templates/clickhouse-statefulset.yaml) || fail "ClickHouse's StatefulSet did not render"
@@ -1818,7 +1810,7 @@ for label in 'reason: \[reason\]' 'task_id: \[status, taskID\]' 'task_type: \[sp
 done
 
 # --- schnappy-data: ScyllaDB's own arguments reach the ScyllaCluster ------------------------------
-# production's memory reserve rides scyllaArgs (infra's values): the operator appends it to ScyllaDB's command line
+# production's memory reserve is in scyllaArgs (infra's values): the operator appends it to ScyllaDB's command line
 sc() { helm template t helm/schnappy-data/ --set postgres.password=x --set scyllaOperator.enabled=true \
   --set scyllaOperator.version=1 --set scyllaOperator.agentVersion=1 --show-only templates/scylla-cluster.yaml "$@"; }
 sc --set 'scyllaOperator.scyllaArgs=--reserve-memory 512M' | grep -qx '  scyllaArgs: "--reserve-memory 512M"' \

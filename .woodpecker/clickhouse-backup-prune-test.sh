@@ -100,8 +100,8 @@ check "the server: backup.xml's keys from the environment, mounted in config.d, 
 check "  the store past the sidecar (its three addresses only - never a port for every destination), ClickHouse's egress to them on 9000" \
   "$(printf '%s\n' "$out" | grep -c 'excludeOutboundIPRanges: 192.168.11.4/32,192.168.11.5/32,192.168.11.6/32$') $(printf '%s\n' "$out" | grep -c excludeOutboundPorts) $(printf '%s\n' "$out" | awk '/^kind: NetworkPolicy/ { n = 0 } /name: t-schnappy-clickhouse$/ { n = 1 } n && /cidr: 192.168.11.[456]\/32/ { c++ } END { print c }')" \
   "1 0 3"
-# the review's (2026-11-17): nothing in the collection overridable (its url, its keys); one backup try a night; the store's
-# keys a wave before the StatefulSet; the init Job not an endpoint of ClickHouse's Service
+# nothing in the collection overridable (its url, its keys); one backup try a night; the store's keys a wave before the
+# StatefulSet; the init Job not an endpoint of ClickHouse's Service
 check "  the collection's url and keys not overridable (a query naming another bucket refused)" \
   "$(printf '%s\n' "$out" | grep -cE '<(url|access_key_id|secret_access_key) overridable="false"')" 3
 check "  one backup try a night (backoffLimit 0); the store's keys' ExternalSecret at wave -1" \

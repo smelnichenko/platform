@@ -1,11 +1,10 @@
 """Every backup.velero.io/backup-volumes annotation names volumes its pod has.
 
 Velero's file-system backup is opt-in here (defaultVolumesToFsBackup false): a pod's annotation lists the volumes to
-copy, and a name the pod has no volume of is skipped without a word - Grafana's said "data" while its volume is
-"storage" (found 2026-11-18). An operator's pods are named by the operator: CNPG's data volume is pgdata, Scylla
-Operator's data, Strimzi's JBOD volumes data-<id> (its pool's storage).
+copy, and a name the pod has no volume of is skipped without a word. An operator's pods are named by the operator:
+CNPG's data volume is pgdata, Scylla Operator's data, Strimzi's JBOD volumes data-<id> (its pool's storage).
 
-The operators' volume names read from production's pods (2026-11-18): CNPG's instance pgdata, scratch-data, shm;
+The operators' volume names as production's pods carry them: CNPG's instance pgdata, scratch-data, shm;
 Scylla's data, shared; Strimzi's broker data (persistent-claim storage - JBOD's are data-<id>).
 
 usage: velero-volumes.py [--expect <Kind/name>]... <render>...

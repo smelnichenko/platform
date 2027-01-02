@@ -14,7 +14,7 @@ tests:
         values: '1x200'
       - series: 'kube_pod_container_info{namespace="istio-system", pod="istiod-a", container="discovery", image="docker.io/istio/pilot:1.31.4", instance="ksm-2"}'
         values: '1x200'
-      # behind: running, its proxy 1.31.1 (scraped twice)
+      # behind: running, its proxy an older tag (scraped twice)
       - series: 'kube_pod_container_info{namespace="schnappy-infra", pod="schnappy-infra-gateway-istio-old-a", container="istio-proxy", image="docker.io/istio/proxyv2:1.31.1", instance="ksm-1"}'
         values: '1x200'
       - series: 'kube_pod_container_info{namespace="schnappy-infra", pod="schnappy-infra-gateway-istio-old-a", container="istio-proxy", image="docker.io/istio/proxyv2:1.31.1", instance="ksm-2"}'

@@ -22,8 +22,7 @@ gateway:
   # Service kube-prometheus-stack created (its fullnameOverride decides the name); required with hosts.prometheus.
   prometheusService: ""
 
-# ClickHouse — log storage backend; replaces ELK in steady state.
-# Both backends can be on simultaneously during cutover.
+# ClickHouse — log storage backend.
 clickhouse:
   enabled: false
   image: clickhouse/clickhouse-server:26.8.74.6-alpine
@@ -40,8 +39,8 @@ clickhouse:
   # Grafana plugin install — toggled here so a single chart value
   # controls both the datasource emit and the plugin presence.
   installGrafanaPlugin: true
-  # the plugin's version, pinned: unversioned, each Grafana kept the newest of its first start (production 4.22.0, a
-  # copy built later 4.22.1 - read 2026-10-09). A changed pin is installed over the one there at the next start.
+  # the plugin's version, pinned: unversioned, each Grafana keeps the newest of its first start. A changed pin is
+  # installed over the one there at the next start.
   grafanaPluginVersion: "4.22.0"
   # Grafana's datasource as a user of its own (files/clickhouse-grafana-user.xml): SELECT on logs alone, its password
   # Vault's clickhouse grafana_password (the existingSecret's GRAFANA_PASSWORD) - not schnappy, which can write and drop.
@@ -76,14 +75,12 @@ clickhouse:
         - events.chess.moves
         - events.notifications
 
-# OpenObserve — Discover-like UI for ad-hoc log exploration.
 # Fluent-bit log shipper.
 fluentbit:
   enabled: false
   image: cr.fluentbit.io/fluent/fluent-bit:5.2.2
-  # 512Mi: one insert per flush drains a backlog in chunks of up to ~2 MB, 128 at once - measured 301 MiB anonymous
-  # where one chunk per file peaked at 77 MiB; the rest of its 567 MiB RSS was the chunks' mapped file pages, which
-  # the kernel writes back and reclaims under the limit (no OOM through a 129-chunk drain)
+  # 512Mi: one insert per flush drains a backlog in chunks of up to ~2 MB, 128 at once - about 300 MiB anonymous; the
+  # rest of its RSS is the chunks' mapped file pages, which the kernel writes back and reclaims under the limit
   resources:
     requests: { memory: "128Mi", cpu: "50m" }
     limits: { memory: "512Mi", cpu: "200m" }
@@ -115,7 +112,7 @@ prometheus:
 mimir:
   enabled: false
   # production's own (infra clusters/production/schnappy-observability/values.yaml): a default no environment runs
-  # drifted unseen - Grafana 12.4.2, Mimir 2.17.8, Tempo 2.7.2 while production ran 13/3/3 (found 2026-11-15)
+  # drifts unseen
   image: grafana/mimir:3.2.7
   retention: 90d
   minioSecret: schnappy-minio
@@ -134,10 +131,8 @@ tempo:
   image: grafana/tempo:3.1.2  # production's own (see mimir.image)
   retention: 336h
   minioSecret: schnappy-minio
-  # Single-replica (PVC for WAL is RWO local-path). Stress 11 (with
-  # JDK sender finally honoring the 30s timeout) showed Tempo
-  # genuinely takes >30s for some peak-burst batches at 2 CPU.
-  # Bumping to 4 CPU since the host has headroom.
+  # Single-replica (PVC for WAL is RWO local-path). 4 CPU: at 2 some
+  # peak-burst batches take over 30 s, the exporters' timeout.
   resources:
     requests: { memory: 512Mi, cpu: 200m }
     limits: { memory: 3Gi, cpu: 4000m }
@@ -152,7 +147,7 @@ alertmanager:
   alertEmailFrom: "alerts@pmon.dev"
   kagentInvestigate:
     # Critical alerts fan out to kagent's alert2agent for an LLM investigation. OFF: it has no per-incident cap, and one
-    # incident (nine criticals, 2026-09-15) spent the whole API balance in four minutes. The human e-mail route is unaffected.
+    # incident's criticals can spend the whole API balance in minutes. The human e-mail route is unaffected.
     enabled: false
   smtp:
     host: smtp.resend.com
@@ -162,7 +157,7 @@ alertmanager:
   existingSecret: ""
   groupWait: 30s
   groupInterval: 5m
-  # a firing alert is mailed again once a day at most (the operator, 2026-12-28: alert spam)
+  # a firing alert is mailed again once a day at most
   repeatInterval: 24h
   resources:
     requests: { memory: "128Mi", cpu: "25m" }
@@ -195,7 +190,7 @@ pushgateway:
 grafana:
   enabled: false
   image: grafana/grafana:13.4.1  # production's own (see mimir.image)
-  # GF_PLUGINS_PREINSTALL_AUTO_UPDATE (a value removed: Grafana's own default). Grafana 13 on this chart's read-only
+  # GF_PLUGINS_PREINSTALL_AUTO_UPDATE (unset: Grafana's own default). Grafana 13 on this chart's read-only
   # root filesystem needs false (grafana-deployment.yaml says why) - production's value too
   pluginsPreinstallAutoUpdate: false
   adminUser: admin
